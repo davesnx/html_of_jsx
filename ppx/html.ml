@@ -475,65 +475,39 @@ let ariaRole = String
 let globalAttributes =
   [
     (* Standard HTML Attributes *)
-    Attribute { name = "accesskey"; jsxName = "accesskey"; type_ = String };
-    Attribute { name = "autocapitalize"; jsxName = "autocapitalize"; type_ = String };
-    (* Attribute { name = "contextMenu"; jsxName = "contextMenu"; type_ = String }; *)
-    Attribute { name = "class"; jsxName = "class_"; type_ = String };
-    Attribute { name = "contenteditable"; jsxName = "contenteditable"; type_ = BooleanishString };
-    Attribute { name = "dir"; jsxName = "dir"; type_ = String };
-    Attribute { name = "draggable"; jsxName = "draggable"; type_ = BooleanishString };
-    Attribute { name = "hidden"; jsxName = "hidden"; type_ = Bool };
-    Attribute { name = "id"; jsxName = "id"; type_ = String };
-    Attribute { name = "itemprop"; jsxName = "itemprop"; type_ = String };
-    Attribute { name = "itemscope"; jsxName = "itemscope"; type_ = Bool };
-    Attribute { name = "itemtype"; jsxName = "itemtype"; type_ = String };
-    Attribute { name = "itemid"; jsxName = "itemid"; type_ = String };
-    Attribute { name = "itemref"; jsxName = "itemref"; type_ = String };
-    Attribute { name = "lang"; jsxName = "lang"; type_ = String };
-    Attribute { name = "placeholder"; jsxName = "placeholder"; type_ = String };
-    Attribute { name = "part"; jsxName = "part"; type_ = String };
-    Attribute { name = "nonce"; jsxName = "nonce"; type_ = String };
-    Attribute { name = "slot"; jsxName = "slot"; type_ = String };
-    Attribute { name = "spellcheck"; jsxName = "spellcheck"; type_ = BooleanishString };
-    Attribute { name = "style"; jsxName = "style"; type_ = Style };
-    Attribute { name = "tabindex"; jsxName = "tabindex"; type_ = Int };
-    Attribute { name = "enterkeyhint"; jsxName = "enterkeyhint"; type_ = String (* 'enter' | 'done' | 'go' | 'next' | 'previous' | 'search' | 'send' *) };
-    (* data-* attributes are globaly available *)
-    (* Experimental ; Attribute {name= "exportParts"; jsxName= "exportParts";
-       type_= Int} *)
-    Attribute { name = "title"; jsxName = "title"; type_ = String };
-    Attribute { name = "translate"; jsxName = "translate"; type_ = String (* 'yes' | 'no' *) };
-
-    (* Living Standard * Hints at the type of data that might be entered by the
-       user while editing the element or its contents * @see
-       https://html.spec.whatwg.org/multipage/interaction.html#input-modalities:-the-inputmode-attribute *)
-    Attribute { name = "inputmode"; jsxName = "inputmode"; type_ = String (* 'none' | 'text' | 'tel' | 'url' | 'email' | 'numeric' | 'decimal' | 'search' *) };
-
-    (* Specify that a standard HTML element should behave like a defined custom
-       built-in element * @see
-       https://html.spec.whatwg.org/multipage/custom-elements.html#attr-is *)
-    Attribute { name = "is"; jsxName = "is"; type_ = String };
-
-    (* https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/inert *)
-    Attribute { name = "inert"; jsxName = "inert"; type_ = Bool };
-
-    (* https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/popover *)
-    Attribute { name = "popover"; jsxName = "popover"; type_ = String (* 'auto' | 'manual' | 'hint' *) };
-
-    (* https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/autofocus *)
-    Attribute { name = "autofocus"; jsxName = "autofocus"; type_ = Bool };
-
-    (* https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/exportparts *)
-    Attribute { name = "exportparts"; jsxName = "exportparts"; type_ = String };
-
-    (* https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/anchor *)
-    Attribute { name = "anchor"; jsxName = "anchor"; type_ = String };
-
-    (* https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/virtualkeyboardpolicy *)
-    Attribute { name = "virtualkeyboardpolicy"; jsxName = "virtualkeyboardpolicy"; type_ = String (* 'auto' | 'manual' *) };
-
-    (* https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/writingsuggestions *)
-    Attribute { name = "writingsuggestions"; jsxName = "writingsuggestions"; type_ = String (* 'true' | 'false' *) };
+    Rich_attribute { name = "accesskey"; jsxName = "accesskey"; type_ = String; description = "Provides a hint for generating a keyboard shortcut for the current element"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/accesskey" };
+    Rich_attribute { name = "autocapitalize"; jsxName = "autocapitalize"; type_ = String; description = "Controls whether inputted text is automatically capitalized and, if so, in what manner"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/autocapitalize" };
+    Rich_attribute { name = "class"; jsxName = "class_"; type_ = String; description = "A space-separated list of the classes of the element"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/class" };
+    Rich_attribute { name = "contenteditable"; jsxName = "contenteditable"; type_ = BooleanishString; description = "Indicates whether the element's content is editable"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/contenteditable" };
+    Rich_attribute { name = "dir"; jsxName = "dir"; type_ = String; description = "Indicates the directionality of the element's text"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/dir" };
+    Rich_attribute { name = "draggable"; jsxName = "draggable"; type_ = BooleanishString; description = "Indicates whether the element can be dragged"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/draggable" };
+    Rich_attribute { name = "hidden"; jsxName = "hidden"; type_ = Bool; description = "Indicates that the element is not yet, or is no longer, relevant"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/hidden" };
+    Rich_attribute { name = "id"; jsxName = "id"; type_ = String; description = "Defines a unique identifier (ID) which must be unique in the whole document"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/id" };
+    Rich_attribute { name = "itemprop"; jsxName = "itemprop"; type_ = String; description = "Adds properties to an item in microdata"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/itemprop" };
+    Rich_attribute { name = "itemscope"; jsxName = "itemscope"; type_ = Bool; description = "Creates a new item scope in microdata"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/itemscope" };
+    Rich_attribute { name = "itemtype"; jsxName = "itemtype"; type_ = String; description = "Specifies the URL of the vocabulary that will be used to define itemprop's"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/itemtype" };
+    Rich_attribute { name = "itemid"; jsxName = "itemid"; type_ = String; description = "The unique, global identifier of an item in microdata"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/itemid" };
+    Rich_attribute { name = "itemref"; jsxName = "itemref"; type_ = String; description = "Properties that are not descendants of an element with itemscope can be associated with the item using itemref"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/itemref" };
+    Rich_attribute { name = "lang"; jsxName = "lang"; type_ = String; description = "Defines the language used in the element"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/lang" };
+    Rich_attribute { name = "placeholder"; jsxName = "placeholder"; type_ = String; description = "Provides a hint to the user of what can be entered in the field"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Element/input#placeholder" };
+    Rich_attribute { name = "part"; jsxName = "part"; type_ = String; description = "Contains a space-separated list of the part names of the element"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/part" };
+    Rich_attribute { name = "nonce"; jsxName = "nonce"; type_ = String; description = "A cryptographic nonce used by Content Security Policy to determine whether a given fetch will be allowed to proceed"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/nonce" };
+    Rich_attribute { name = "slot"; jsxName = "slot"; type_ = String; description = "Assigns a slot in a shadow DOM shadow tree to an element"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/slot" };
+    Rich_attribute { name = "spellcheck"; jsxName = "spellcheck"; type_ = BooleanishString; description = "Indicates whether the element is subject to spell checking"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/spellcheck" };
+    Rich_attribute { name = "style"; jsxName = "style"; type_ = Style; description = "Contains CSS styling declarations to be applied to the element"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/style" };
+    Rich_attribute { name = "tabindex"; jsxName = "tabindex"; type_ = Int; description = "Indicates whether the element can take input focus and participate in sequential keyboard navigation"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/tabindex" };
+    Rich_attribute { name = "enterkeyhint"; jsxName = "enterkeyhint"; type_ = String (* 'enter' | 'done' | 'go' | 'next' | 'previous' | 'search' | 'send' *); description = "Defines what action label or icon to present for the enter key on virtual keyboards"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/enterkeyhint" };
+    Rich_attribute { name = "title"; jsxName = "title"; type_ = String; description = "Contains text representing advisory information related to the element"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/title" };
+    Rich_attribute { name = "translate"; jsxName = "translate"; type_ = String (* 'yes' | 'no' *); description = "Specifies whether the content of an element should be translated or not"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/translate" };
+    Rich_attribute { name = "inputmode"; jsxName = "inputmode"; type_ = String (* 'none' | 'text' | 'tel' | 'url' | 'email' | 'numeric' | 'decimal' | 'search' *); description = "Provides a hint to browsers for which virtual keyboard to display"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/inputmode" };
+    Rich_attribute { name = "is"; jsxName = "is"; type_ = String; description = "Specifies that a standard HTML element should behave like a defined custom built-in element"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/is" };
+    Rich_attribute { name = "inert"; jsxName = "inert"; type_ = Bool; description = "Makes the browser ignore user input events for the element"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/inert" };
+    Rich_attribute { name = "popover"; jsxName = "popover"; type_ = String (* 'auto' | 'manual' | 'hint' *); description = "Designates an element as a popover element"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/popover" };
+    Rich_attribute { name = "autofocus"; jsxName = "autofocus"; type_ = Bool; description = "Indicates that an element should be focused on page load"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/autofocus" };
+    Rich_attribute { name = "exportparts"; jsxName = "exportparts"; type_ = String; description = "Allows to select and style elements existing in nested shadow trees"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/exportparts" };
+    Rich_attribute { name = "anchor"; jsxName = "anchor"; type_ = String; description = "Associates a positioned element with an anchor element"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/anchor" };
+    Rich_attribute { name = "virtualkeyboardpolicy"; jsxName = "virtualkeyboardpolicy"; type_ = String (* 'auto' | 'manual' *); description = "Controls the on-screen virtual keyboard behavior on devices"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/virtualkeyboardpolicy" };
+    Rich_attribute { name = "writingsuggestions"; jsxName = "writingsuggestions"; type_ = String (* 'true' | 'false' *); description = "Controls whether browser-provided writing suggestions should be enabled"; url = "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/writingsuggestions" };
   ]
 
 (* https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes *)
