@@ -6,6 +6,13 @@
   (pps html_of_jsx.ppx)))
 
 (executable
+ (name bench_jsx)
+ (modules bench_jsx)
+ (libraries html_of_jsx benchmark)
+ (preprocess
+  (pps html_of_jsx.ppx)))
+
+(executable
  (name memory)
  (modules memory)
  (libraries html_of_jsx))

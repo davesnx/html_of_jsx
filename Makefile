@@ -23,6 +23,13 @@ build-prod: ## Build for production (--profile=prod)
 bench: ## Run bench mark executable
 	$(DUNE) exec bench/bench.exe
 
+.PHONY: bench-jsx
+bench-jsx: ## Run JSX optimization benchmarks
+	$(DUNE) exec bench/bench_jsx.exe
+
+.PHONY: bench-all
+bench-all: bench bench-jsx ## Run all benchmarks
+
 .PHONY: bench-json
 bench-json: ## Run benchmarks with JSON output for CI
 	$(DUNE) exec bench/bench.exe -- --json > bench_results.json
