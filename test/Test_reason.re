@@ -266,6 +266,21 @@ let fragment_with_dynamic_children =
     assert_string(JSX.render(component), {|d &amp; g<span></span>3|});
   });
 
+/* Regression: an element mixing an optional attribute with a dynamic
+   (non-literal) one used to silently drop the optional attribute. */
+let optional_and_dynamic_attrs =
+  test("optional_and_dynamic_attrs", () => {
+    let render = (id, className) => JSX.render(<div ?id class_=className />);
+    assert_string(
+      render(Some("main"), "container"),
+      {|<div id="main" class="container"></div>|},
+    );
+    assert_string(
+      render(None, "container"),
+      {|<div class="container"></div>|},
+    );
+  });
+
 let tests = (
   "Reason with JSX",
   [
@@ -297,5 +312,6 @@ let tests = (
     lowercase_component,
     fragment_escapes_static_strings,
     fragment_with_dynamic_children,
+    optional_and_dynamic_attrs,
   ],
 );

@@ -116,24 +116,9 @@ Test static JSX optimization
     JSX.writer(
       75,
       __html_buf => {
-        {
-          Buffer.add_char(__html_buf, '<');
-          Buffer.add_string(__html_buf, "div");
-          Buffer.add_string(__html_buf, "");
-        };
-        {
-          Buffer.add_char(__html_buf, ' ');
-          Buffer.add_string(__html_buf, "class");
-          Buffer.add_string(__html_buf, "=\"");
-          JSX.escape(__html_buf, __html_v16);
-          Buffer.add_char(__html_buf, '"');
-        };
-        Buffer.add_char(__html_buf, '>');
-        {
-          Buffer.add_string(__html_buf, "</");
-          Buffer.add_string(__html_buf, "div");
-          Buffer.add_char(__html_buf, '>');
-        };
+        Buffer.add_string(__html_buf, "<div class=\"");
+        JSX.escape(__html_buf, __html_v16);
+        Buffer.add_string(__html_buf, "\"></div>");
         ();
       },
     );
@@ -144,25 +129,11 @@ Test static JSX optimization
     JSX.writer(
       139,
       __html_buf => {
-        {
-          Buffer.add_char(__html_buf, '<');
-          Buffer.add_string(__html_buf, "div");
-          Buffer.add_string(__html_buf, "");
-        };
-        {
-          Buffer.add_char(__html_buf, ' ');
-          Buffer.add_string(__html_buf, "class");
-          Buffer.add_string(__html_buf, "=\"");
-          JSX.escape(__html_buf, __html_v17);
-          Buffer.add_char(__html_buf, '"');
-        };
-        Buffer.add_char(__html_buf, '>');
+        Buffer.add_string(__html_buf, "<div class=\"");
+        JSX.escape(__html_buf, __html_v17);
+        Buffer.add_string(__html_buf, "\">");
         JSX.escape(__html_buf, __html_v18);
-        {
-          Buffer.add_string(__html_buf, "</");
-          Buffer.add_string(__html_buf, "div");
-          Buffer.add_char(__html_buf, '>');
-        };
+        Buffer.add_string(__html_buf, "</div>");
         ();
       },
     );
@@ -174,30 +145,16 @@ Test static JSX optimization
     JSX.writer(
       139,
       __html_buf => {
-        {
-          Buffer.add_char(__html_buf, '<');
-          Buffer.add_string(__html_buf, "div");
-          Buffer.add_string(__html_buf, "");
-        };
-        {
-          Buffer.add_char(__html_buf, ' ');
-          Buffer.add_string(__html_buf, "class");
-          Buffer.add_string(__html_buf, "=\"");
-          JSX.escape(__html_buf, __html_v19);
-          Buffer.add_char(__html_buf, '"');
-        };
-        Buffer.add_char(__html_buf, '>');
+        Buffer.add_string(__html_buf, "<div class=\"");
+        JSX.escape(__html_buf, __html_v19);
+        Buffer.add_string(__html_buf, "\">");
         Printf.ksprintf(
           JSX.escape(__html_buf),
           "Hello %s %i",
           __html_v20,
           __html_v21,
         );
-        {
-          Buffer.add_string(__html_buf, "</");
-          Buffer.add_string(__html_buf, "div");
-          Buffer.add_char(__html_buf, '>');
-        };
+        Buffer.add_string(__html_buf, "</div>");
         ();
       },
     );
@@ -208,25 +165,11 @@ Test static JSX optimization
     JSX.writer(
       139,
       __html_buf => {
-        {
-          Buffer.add_char(__html_buf, '<');
-          Buffer.add_string(__html_buf, "div");
-          Buffer.add_string(__html_buf, "");
-        };
-        {
-          Buffer.add_char(__html_buf, ' ');
-          Buffer.add_string(__html_buf, "class");
-          Buffer.add_string(__html_buf, "=\"");
-          JSX.escape(__html_buf, __html_v22);
-          Buffer.add_char(__html_buf, '"');
-        };
-        Buffer.add_char(__html_buf, '>');
+        Buffer.add_string(__html_buf, "<div class=\"");
+        JSX.escape(__html_buf, __html_v22);
+        Buffer.add_string(__html_buf, "\">");
         JSX.write(__html_buf, __html_v23);
-        {
-          Buffer.add_string(__html_buf, "</");
-          Buffer.add_string(__html_buf, "div");
-          Buffer.add_char(__html_buf, '>');
-        };
+        Buffer.add_string(__html_buf, "</div>");
         ();
       },
     );
@@ -237,22 +180,13 @@ Test static JSX optimization
     JSX.writer(
       145,
       __html_buf => {
-        {
-          Buffer.add_char(__html_buf, '<');
-          Buffer.add_string(__html_buf, "button");
-          Buffer.add_string(__html_buf, "");
-        };
+        Buffer.add_string(__html_buf, "<button");
         if (__html_v24) {
-          Buffer.add_char(__html_buf, ' ');
-          Buffer.add_string(__html_buf, "disabled");
+          Buffer.add_string(__html_buf, " disabled");
         };
-        Buffer.add_char(__html_buf, '>');
+        Buffer.add_string(__html_buf, ">");
         JSX.escape(__html_buf, __html_v25);
-        {
-          Buffer.add_string(__html_buf, "</");
-          Buffer.add_string(__html_buf, "button");
-          Buffer.add_char(__html_buf, '>');
-        };
+        Buffer.add_string(__html_buf, "</button>");
         ();
       },
     );
@@ -263,25 +197,11 @@ Test static JSX optimization
     JSX.writer(
       139,
       __html_buf => {
-        {
-          Buffer.add_char(__html_buf, '<');
-          Buffer.add_string(__html_buf, "div");
-          Buffer.add_string(__html_buf, "");
-        };
-        {
-          Buffer.add_char(__html_buf, ' ');
-          Buffer.add_string(__html_buf, "tabindex");
-          Buffer.add_string(__html_buf, "=\"");
-          Buffer.add_string(__html_buf, Int.to_string(__html_v26));
-          Buffer.add_char(__html_buf, '"');
-        };
-        Buffer.add_char(__html_buf, '>');
+        Buffer.add_string(__html_buf, "<div tabindex=\"");
+        Buffer.add_string(__html_buf, Int.to_string(__html_v26));
+        Buffer.add_string(__html_buf, "\">");
         JSX.escape(__html_buf, __html_v27);
-        {
-          Buffer.add_string(__html_buf, "</");
-          Buffer.add_string(__html_buf, "div");
-          Buffer.add_char(__html_buf, '>');
-        };
+        Buffer.add_string(__html_buf, "</div>");
         ();
       },
     );
@@ -293,26 +213,12 @@ Test static JSX optimization
     JSX.writer(
       203,
       __html_buf => {
-        {
-          Buffer.add_char(__html_buf, '<');
-          Buffer.add_string(__html_buf, "div");
-          Buffer.add_string(__html_buf, "");
-        };
-        {
-          Buffer.add_char(__html_buf, ' ');
-          Buffer.add_string(__html_buf, "class");
-          Buffer.add_string(__html_buf, "=\"");
-          JSX.escape(__html_buf, __html_v28);
-          Buffer.add_char(__html_buf, '"');
-        };
-        Buffer.add_char(__html_buf, '>');
+        Buffer.add_string(__html_buf, "<div class=\"");
+        JSX.escape(__html_buf, __html_v28);
+        Buffer.add_string(__html_buf, "\">");
         Buffer.add_string(__html_buf, Int.to_string(__html_v29));
         Buffer.add_string(__html_buf, Float.to_string(__html_v30));
-        {
-          Buffer.add_string(__html_buf, "</");
-          Buffer.add_string(__html_buf, "div");
-          Buffer.add_char(__html_buf, '>');
-        };
+        Buffer.add_string(__html_buf, "</div>");
         ();
       },
     );

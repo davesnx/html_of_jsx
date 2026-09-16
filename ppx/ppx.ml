@@ -471,40 +471,139 @@ let generate_buffer_code ~loc ~parts ~static_size ~dynamic_count =
   let bindings, ops = combine_codes codes in
   wrap_in_writer ~loc ~buf_pat ~bindings ~ops ~buffer_size_expr
 
+(* An open tag (and everything after it) as an ordered sequence of pieces:
+   [Lit] is compile-time-known text, coalesced across attribute/tag/children
+   boundaries into a single [Buffer.add_string]; [Child] is a child part,
+   reusing [generate_part_code]; [Code] is an already-built (bindings, op)
+   pair (an attribute value write, or a boolean/optional [if]/[match]) and is
+   never merged with its neighbours since whether/what it writes isn't known
+   until runtime. *)
+type part =
+  | Lit of string
+  | Child of Static_analysis.static_part
+  | Code of binding list * expression
+
+let rec coalesce_parts = function
+  | Lit a :: Lit b :: rest ->
+      coalesce_parts (Lit (a ^ b) :: rest)
+  | x :: rest ->
+      x :: coalesce_parts rest
+  | [] ->
+      []
+
+let part_code ~loc ~buf_ident = function
+  | Lit "" ->
+      None
+  | Lit s ->
+      Some ([], [%expr Buffer.add_string [%e buf_ident] [%e estring ~loc s]])
+  | Child part ->
+      Some (generate_part_code ~loc ~buf_ident part)
+  | Code (bindings, op) ->
+      Some (bindings, op)
+
+(* Writes just the attribute's value (the quoted part's inside), matching the
+   kind-specific rendering used for static attributes. Shared by the
+   unconditional and the optional/boolean codegen below. *)
+let attr_value_write_code ~loc ~buf_ident (kind : Html_attributes.kind) ident =
+  match kind with
+  | Html_attributes.String ->
+      [%expr JSX.escape [%e buf_ident] [%e ident]]
+  | Html_attributes.Int ->
+      [%expr Buffer.add_string [%e buf_ident] (Int.to_string [%e ident])]
+  | Html_attributes.Bool | Html_attributes.BooleanishString ->
+      [%expr Buffer.add_string [%e buf_ident] (Bool.to_string [%e ident])]
+  | Html_attributes.Polyvariant options ->
+      let match_expr = polyvariant_to_string_match ~loc options ident in
+      [%expr Buffer.add_string [%e buf_ident] [%e match_expr]]
+
+(* Parts for one attribute, in source order. The attribute's own expression is
+   hoisted into a binding (evaluated eagerly, same as before every attribute
+   was written this way). A literal prefix/suffix around an unconditional
+   dynamic value (" name=\"", value, "\"") lets adjacent attributes' literals
+   coalesce with each other, and with the tag/children literals around them,
+   through [coalesce_parts]; boolean and optional attributes are conditional
+   at runtime, so their whole write is one opaque [Code] part instead. *)
+let attr_item_parts ~loc ~buf_ident (item : Static_analysis.attr_item) :
+    part list =
+  let pat, ident = fresh_var ~loc () in
+  match item with
+  | Static_analysis.Dynamic_item (info, expr) when info.is_boolean ->
+      let html_name_expr = estring ~loc (" " ^ info.html_name) in
+      [
+        Code
+          ( [ (pat, expr) ],
+            [%expr
+              if [%e ident] then
+                Buffer.add_string [%e buf_ident] [%e html_name_expr]]
+          );
+      ]
+  | Static_analysis.Dynamic_item (info, expr) ->
+      [
+        Lit (Printf.sprintf " %s=\"" info.html_name);
+        Code
+          ( [ (pat, expr) ],
+            attr_value_write_code ~loc ~buf_ident info.kind ident
+          );
+        Lit "\"";
+      ]
+  | Static_analysis.Optional_item (info, expr) when info.is_boolean ->
+      let html_name_expr = estring ~loc (" " ^ info.html_name) in
+      [
+        Code
+          ( [ (pat, expr) ],
+            [%expr
+              match [%e ident] with
+              | Some true ->
+                  Buffer.add_string [%e buf_ident] [%e html_name_expr]
+              | Some false | None ->
+                  ()]
+          );
+      ]
+  | Static_analysis.Optional_item (info, expr) ->
+      let name_prefix_expr =
+        estring ~loc (Printf.sprintf " %s=\"" info.html_name)
+      in
+      let value_write =
+        attr_value_write_code ~loc ~buf_ident info.kind [%expr v]
+      in
+      [
+        Code
+          ( [ (pat, expr) ],
+            [%expr
+              match [%e ident] with
+              | Some v ->
+                  Buffer.add_string [%e buf_ident] [%e name_prefix_expr];
+                  [%e value_write];
+                  Buffer.add_char [%e buf_ident] '"'
+              | None ->
+                  ()]
+          );
+      ]
+
+(* Attributes and children of one element share a single ordered [part] list
+   (tag name + static attrs, then dynamic/optional attrs in source order,
+   then children) that is coalesced once, so a run of static text spanning
+   the tag, the static attrs, an attribute's literal parts, the ">" and the
+   first static child collapses into one [Buffer.add_string]. Static
+   attributes are kept batched first (as [static_attrs], exactly as before)
+   rather than interleaved in source position, matching the existing
+   rendering order (test/cram/lower.t relies on it). *)
 let generate_dynamic_attrs_code ~loc analysis =
-  let tag_name, static_attrs, dynamic_attrs, children_parts, is_self_closing =
+  let tag_name, static_attrs, attr_items, children_parts, is_self_closing =
     match analysis with
     | Static_analysis.Dynamic_attrs_children
-        {
-          tag_name;
-          static_attrs;
-          dynamic_attrs;
-          children_parts;
-          is_self_closing;
-        } ->
-        (tag_name, static_attrs, dynamic_attrs, children_parts, is_self_closing)
+        { tag_name; static_attrs; attr_items; children_parts; is_self_closing }
+      ->
+        (tag_name, static_attrs, attr_items, children_parts, is_self_closing)
     | _ ->
         assert false
   in
   let buf_var = "__html_buf" in
   let buf_ident = pexp_ident ~loc { loc; txt = Lident buf_var } in
   let buf_pat = ppat_var ~loc { loc; txt = buf_var } in
-  let static_children_size =
-    List.fold_left children_parts ~init:0 ~f:(fun acc part ->
-        match part with
-        | Static_analysis.Static_str s ->
-            acc + String.length s
-        | _ ->
-            acc
-    )
-  in
-  let dynamic_children_count =
-    List.fold_left children_parts ~init:0 ~f:(fun acc part ->
-        match part with Static_analysis.Static_str _ -> acc | _ -> acc + 1
-    )
-  in
   let static_size =
-    String.length tag_name + String.length static_attrs + static_children_size
+    String.length tag_name + String.length static_attrs
+    + Static_analysis.static_size_of_parts children_parts
     +
     if is_self_closing then
       4
@@ -513,7 +612,10 @@ let generate_dynamic_attrs_code ~loc analysis =
   in
   let estimated_size =
     static_size
-    + ((List.length dynamic_attrs + dynamic_children_count) * 64)
+    + (List.length attr_items
+      + Static_analysis.dynamic_count_of_parts children_parts
+      )
+      * 64
     + extra_splice_size ~reserved:64 children_parts
   in
   let buffer_size =
@@ -523,254 +625,37 @@ let generate_dynamic_attrs_code ~loc analysis =
       default_buffer_size
   in
   let buffer_size_expr = eint ~loc buffer_size in
-  let tag_name_expr = estring ~loc tag_name in
-  let static_attrs_expr = estring ~loc static_attrs in
-
-  (* Generate opening tag start *)
-  let open_tag_start =
-    [%expr
-      Buffer.add_char [%e buf_ident] '<';
-      Buffer.add_string [%e buf_ident] [%e tag_name_expr];
-      Buffer.add_string [%e buf_ident] [%e static_attrs_expr]]
+  let attr_parts =
+    List.concat_map ~f:(attr_item_parts ~loc ~buf_ident) attr_items
   in
-
-  (* Generate code for each dynamic attribute: the attribute's own expression
-     is hoisted into a binding (evaluated eagerly, same as before), the op
-     writes from that binding instead of from the raw expression. *)
-  let generate_dynamic_attr_code
-      ((info : Static_analysis.attr_render_info), expr) :
-      binding list * expression =
-    let html_name_expr = estring ~loc info.html_name in
-    let pat, ident = fresh_var ~loc () in
-    let op =
-      match info.is_boolean with
-      | true ->
-          (* Boolean attributes *)
-          [%expr
-            if [%e ident] then (
-              Buffer.add_char [%e buf_ident] ' ';
-              Buffer.add_string [%e buf_ident] [%e html_name_expr]
-            )]
-      | false ->
-          (* String/int attributes *)
-          let value_escape_code =
-            match info.kind with
-            | Html_attributes.String ->
-                [%expr JSX.escape [%e buf_ident] [%e ident]]
-            | Html_attributes.Int ->
-                [%expr
-                  Buffer.add_string [%e buf_ident] (Int.to_string [%e ident])]
-            | Html_attributes.Bool ->
-                [%expr
-                  Buffer.add_string [%e buf_ident] (Bool.to_string [%e ident])]
-            | Html_attributes.BooleanishString ->
-                [%expr
-                  Buffer.add_string [%e buf_ident] (Bool.to_string [%e ident])]
-            | Html_attributes.Polyvariant options ->
-                let match_expr =
-                  polyvariant_to_string_match ~loc options ident
-                in
-                [%expr Buffer.add_string [%e buf_ident] [%e match_expr]]
-          in
-          [%expr
-            Buffer.add_char [%e buf_ident] ' ';
-            Buffer.add_string [%e buf_ident] [%e html_name_expr];
-            Buffer.add_string [%e buf_ident] "=\"";
-            [%e value_escape_code];
-            Buffer.add_char [%e buf_ident] '"']
-    in
-    ([ (pat, expr) ], op)
+  let children_as_parts =
+    List.map children_parts ~f:(function
+      | Static_analysis.Static_str s ->
+          Lit s
+      | other ->
+          Child other
+      )
   in
-
-  let dynamic_attr_codes =
-    List.map ~f:generate_dynamic_attr_code dynamic_attrs
-  in
-
-  let children_codes =
-    List.map ~f:(generate_part_code ~loc ~buf_ident) children_parts
-  in
-
-  (* Generate opening tag end *)
-  let open_tag_end =
-    if is_self_closing then
-      [%expr Buffer.add_string [%e buf_ident] " />"]
-    else
-      [%expr Buffer.add_char [%e buf_ident] '>']
-  in
-
-  (* Generate closing tag *)
-  let close_tag =
-    if is_self_closing then
-      [%expr ()]
-    else
-      [%expr
-        Buffer.add_string [%e buf_ident] "</";
-        Buffer.add_string [%e buf_ident] [%e tag_name_expr];
-        Buffer.add_char [%e buf_ident] '>']
-  in
-
-  (* Combine all operations, in evaluation order *)
-  let all_codes =
-    (([], open_tag_start) :: dynamic_attr_codes)
-    @ [ ([], open_tag_end) ]
+  let all_parts =
+    (Lit ("<" ^ tag_name ^ static_attrs) :: attr_parts)
+    @ [
+        Lit
+          ( if is_self_closing then
+              " />"
+            else
+              ">"
+          );
+      ]
     @
     if is_self_closing then
-      [ ([], close_tag) ]
+      []
     else
-      children_codes @ [ ([], close_tag) ]
+      children_as_parts @ [ Lit ("</" ^ tag_name ^ ">") ]
   in
-  let bindings, ops = combine_codes all_codes in
-  wrap_in_writer ~loc ~buf_pat ~bindings ~ops ~buffer_size_expr
-
-let generate_optional_attrs_code ~loc analysis =
-  let tag_name, static_attrs, optional_attrs, children_parts, is_self_closing =
-    match analysis with
-    | Static_analysis.Has_optional_attrs
-        {
-          tag_name;
-          static_attrs;
-          optional_attrs;
-          children_parts;
-          is_self_closing;
-        } ->
-        (tag_name, static_attrs, optional_attrs, children_parts, is_self_closing)
-    | _ ->
-        assert false
+  let codes =
+    List.filter_map ~f:(part_code ~loc ~buf_ident) (coalesce_parts all_parts)
   in
-  let buf_var = "__html_buf" in
-  let buf_ident = pexp_ident ~loc { loc; txt = Lident buf_var } in
-  let buf_pat = ppat_var ~loc { loc; txt = buf_var } in
-  let static_children_size =
-    List.fold_left children_parts ~init:0 ~f:(fun acc part ->
-        match part with
-        | Static_analysis.Static_str s ->
-            acc + String.length s
-        | _ ->
-            acc
-    )
-  in
-  let static_size =
-    String.length tag_name + String.length static_attrs + static_children_size
-    +
-    if is_self_closing then
-      4
-    else
-      5 + String.length tag_name
-  in
-  let estimated_size =
-    static_size
-    + (List.length optional_attrs * 64)
-    + extra_splice_size ~reserved:0 children_parts
-  in
-  let buffer_size =
-    if estimated_size > 0 then
-      estimated_size
-    else
-      default_buffer_size
-  in
-  let buffer_size_expr = eint ~loc buffer_size in
-  let tag_name_expr = estring ~loc tag_name in
-  let static_attrs_expr = estring ~loc static_attrs in
-
-  (* Generate opening tag start (without closing >) *)
-  let open_tag_start =
-    [%expr
-      Buffer.add_char [%e buf_ident] '<';
-      Buffer.add_string [%e buf_ident] [%e tag_name_expr];
-      Buffer.add_string [%e buf_ident] [%e static_attrs_expr]]
-  in
-
-  (* Generate opening tag end (closing > or />) *)
-  let open_tag_end =
-    if is_self_closing then
-      [%expr Buffer.add_string [%e buf_ident] " />"]
-    else
-      [%expr Buffer.add_char [%e buf_ident] '>']
-  in
-
-  (* Generate code for each optional attribute: hoist the option-valued
-     expression itself, then match on the hoisted binding. *)
-  let generate_optional_attr_code
-      ((info : Static_analysis.attr_render_info), expr) :
-      binding list * expression =
-    let html_name_expr = estring ~loc info.html_name in
-    let pat, ident = fresh_var ~loc () in
-    let op =
-      match info.is_boolean with
-      | true ->
-          (* Boolean attributes: add attribute name if Some true *)
-          [%expr
-            match [%e ident] with
-            | Some true ->
-                Buffer.add_char [%e buf_ident] ' ';
-                Buffer.add_string [%e buf_ident] [%e html_name_expr]
-            | Some false | None ->
-                ()]
-      | false ->
-          (* String/int attributes: add attribute with value if Some *)
-          let value_escape_code =
-            match info.kind with
-            | Html_attributes.String ->
-                [%expr JSX.escape [%e buf_ident] v]
-            | Html_attributes.Int ->
-                [%expr Buffer.add_string [%e buf_ident] (Int.to_string v)]
-            | Html_attributes.Bool ->
-                [%expr Buffer.add_string [%e buf_ident] (Bool.to_string v)]
-            | Html_attributes.BooleanishString ->
-                [%expr Buffer.add_string [%e buf_ident] (Bool.to_string v)]
-            | Html_attributes.Polyvariant options ->
-                let match_expr =
-                  polyvariant_to_string_match ~loc options [%expr v]
-                in
-                [%expr Buffer.add_string [%e buf_ident] [%e match_expr]]
-          in
-          [%expr
-            match [%e ident] with
-            | Some v ->
-                Buffer.add_char [%e buf_ident] ' ';
-                Buffer.add_string [%e buf_ident] [%e html_name_expr];
-                Buffer.add_string [%e buf_ident] "=\"";
-                [%e value_escape_code];
-                Buffer.add_char [%e buf_ident] '"'
-            | None ->
-                ()]
-    in
-    ([ (pat, expr) ], op)
-  in
-
-  let optional_attr_codes =
-    List.map ~f:generate_optional_attr_code optional_attrs
-  in
-
-  (* Generate code for children *)
-  let children_codes =
-    List.map ~f:(generate_part_code ~loc ~buf_ident) children_parts
-  in
-
-  (* Generate closing tag *)
-  let close_tag =
-    if is_self_closing then
-      [%expr Buffer.add_string [%e buf_ident] " />"]
-    else
-      [%expr
-        Buffer.add_string [%e buf_ident] "</";
-        Buffer.add_string [%e buf_ident] [%e tag_name_expr];
-        Buffer.add_char [%e buf_ident] '>']
-  in
-
-  (* Combine all operations: open tag start, optional attrs, open tag end, children, close tag *)
-  let all_codes =
-    if is_self_closing then
-      (* Self-closing tags: open tag start, optional attrs, open tag end (which includes />) *)
-      (([], open_tag_start) :: optional_attr_codes) @ [ ([], open_tag_end) ]
-    else
-      (* Regular tags: open tag start, optional attrs, open tag end (>), children, close tag *)
-      (([], open_tag_start) :: optional_attr_codes)
-      @ [ ([], open_tag_end) ]
-      @ children_codes
-      @ [ ([], close_tag) ]
-  in
-  let bindings, ops = combine_codes all_codes in
+  let bindings, ops = combine_codes codes in
   wrap_in_writer ~loc ~buf_pat ~bindings ~ops ~buffer_size_expr
 
 let rewrite_node_unoptimized ~loc tag_name args children =
@@ -795,8 +680,6 @@ let rewrite_node_optimized ~loc tag_name args children =
       [%expr JSX.unsafe [%e html_expr]]
   | Static_analysis.Needs_buffer { parts; static_size; dynamic_count } ->
       generate_buffer_code ~loc ~parts ~static_size ~dynamic_count
-  | Static_analysis.Has_optional_attrs _ as optional_data ->
-      generate_optional_attrs_code ~loc optional_data
   | Static_analysis.Dynamic_attrs_children _ as dynamic_data ->
       generate_dynamic_attrs_code ~loc dynamic_data
   | Static_analysis.Cannot_optimize ->
