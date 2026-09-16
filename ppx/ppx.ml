@@ -282,6 +282,20 @@ let transform_attributes ~loc ~tag_name attrs =
 let default_buffer_size = 256
 let buffer_var_name = "__html_buf"
 
+(* Fresh, globally-unique variable names for hoisted user expressions. Using a
+   single counter (rather than resetting per element) guarantees nested
+   splices never shadow each other, which is stronger than required but
+   simplest to get right. *)
+let var_counter = ref 0
+
+let fresh_var ~loc () =
+  incr var_counter;
+  let name = Printf.sprintf "__html_v%d" !var_counter in
+  (ppat_var ~loc { loc; txt = name }, pexp_ident ~loc { loc; txt = Lident name })
+
+(* One user expression to evaluate eagerly, before the writer closure runs. *)
+type binding = pattern * expression
+
 let generate_dynamic_format_code ~loc ~buf_ident fmt args =
   let callback = [%expr JSX.escape [%e buf_ident]] in
   let base = [%expr Printf.ksprintf [%e callback] [%e fmt]] in
@@ -290,96 +304,56 @@ let generate_dynamic_format_code ~loc ~buf_ident fmt args =
 (* Buffer splicing: detect a child expression that is exactly the code shape
    this ppx generates for a dynamic element:
 
-     let __html_buf = Buffer.create <int> in
-     <ops>;
-     JSX.unsafe (Buffer.contents __html_buf)
+     let __html_v1 = <expr1> in
+     let __html_v2 = <expr2> in
+     ...
+     JSX.writer <int> (fun __html_buf -> <ops>)
 
    When a parent element writes such a child with [JSX.write __html_buf child],
-   the child allocates its own buffer, copies it into a string
-   (Buffer.contents) and then JSX.write copies that string into the parent
-   buffer. Since the parent buffer variable shares the same name
-   ([buffer_var_name]), we can drop the inner [let] and splice <ops> directly
-   into the parent's sequence: every reference to __html_buf inside <ops> then
-   resolves to the parent's buffer, skipping the intermediate buffer and both
-   string copies.
+   the child builds its own writer closure and [JSX.write] just calls it
+   through one more indirection. Since the parameter name of every generated
+   closure is the same ([buffer_var_name]), we can drop the [JSX.writer]
+   wrapper and the [fun] and splice the child's lets and ops directly into the
+   parent's own let-chain and closure body: every reference to __html_buf
+   inside <ops> then resolves to the parent's buffer, and the child's hoisted
+   expressions are evaluated at the same relative point the parent would have
+   evaluated the child itself.
 
-   Returns [Some (estimated_size, ops)] where [estimated_size] is the child's
-   Buffer.create size estimate and [ops] is the inner operations sequence
-   (a nested Pexp_sequence ending in [()]), or [None] when the expression is
-   not exactly this generated shape. *)
-let match_spliceable_buffer_expr (expr : expression) : (int * expression) option
-    =
-  match expr.pexp_desc with
-  | Pexp_let
-      ( Nonrecursive,
+   Returns [Some (estimated_size, bindings, ops)], or [None] when the
+   expression is not exactly this generated shape. *)
+let match_spliceable_buffer_expr (expr : expression) :
+    (int * binding list * expression) option =
+  let rec split_let_chain acc (e : expression) =
+    match e.pexp_desc with
+    | Pexp_let (Nonrecursive, [ { pvb_pat; pvb_expr; _ } ], body) ->
+        split_let_chain ((pvb_pat, pvb_expr) :: acc) body
+    | _ ->
+        (List.rev acc, e)
+  in
+  let bindings, final = split_let_chain [] expr in
+  match final.pexp_desc with
+  | Pexp_apply
+      ( { pexp_desc = Pexp_ident { txt = Ldot (Lident "JSX", "writer"); _ }; _ },
         [
-          {
-            pvb_pat = { ppat_desc = Ppat_var { txt = pat_name; _ }; _ };
-            pvb_expr = create_expr;
-            _;
-          };
-        ],
-        body
-      )
-    when String.equal pat_name buffer_var_name -> (
-      let is_buffer_create_int =
-        match create_expr.pexp_desc with
-        | Pexp_apply
-            ( {
-                pexp_desc =
-                  Pexp_ident { txt = Ldot (Lident "Buffer", "create"); _ };
-                _;
-              },
-              [
-                ( Nolabel,
-                  { pexp_desc = Pexp_constant (Pconst_integer (size, None)); _ }
-                );
-              ]
-            ) ->
-            int_of_string_opt size
-        | _ ->
-            None
-      in
-      let is_jsx_unsafe_buffer_contents (final : expression) =
-        match final.pexp_desc with
-        | Pexp_apply
-            ( {
-                pexp_desc = Pexp_ident { txt = Ldot (Lident "JSX", "unsafe"); _ };
-                _;
-              },
-              [
-                ( Nolabel,
-                  {
-                    pexp_desc =
-                      Pexp_apply
-                        ( {
-                            pexp_desc =
-                              Pexp_ident
-                                { txt = Ldot (Lident "Buffer", "contents"); _ };
-                            _;
-                          },
-                          [
-                            ( Nolabel,
-                              {
-                                pexp_desc = Pexp_ident { txt = Lident buf; _ };
-                                _;
-                              }
-                            );
-                          ]
-                        );
-                    _;
-                  }
-                );
-              ]
-            ) ->
-            String.equal buf buffer_var_name
-        | _ ->
-            false
-      in
-      match (is_buffer_create_int, body.pexp_desc) with
-      | Some size, Pexp_sequence (ops, final)
-        when is_jsx_unsafe_buffer_contents final ->
-          Some (size, ops)
+          ( Nolabel,
+            { pexp_desc = Pexp_constant (Pconst_integer (size, None)); _ }
+          );
+          (Nolabel, closure);
+        ]
+      ) -> (
+      match closure.pexp_desc with
+      | Pexp_function
+          ( [ { pparam_desc = Pparam_val (Nolabel, None, buf_pat); _ } ],
+            None,
+            Pfunction_body ops
+          ) -> (
+          match (int_of_string_opt size, buf_pat.ppat_desc) with
+          | Some size, Ppat_var { txt = pat_name; _ }
+            when String.equal pat_name buffer_var_name ->
+              Some (size, bindings, ops)
+          | _ ->
+              None
+        )
       | _ ->
           None
     )
@@ -387,32 +361,48 @@ let match_spliceable_buffer_expr (expr : expression) : (int * expression) option
       None
 
 (* Generate the buffer operation for a single static/dynamic part. Shared by
-   all codegen paths (buffer, dynamic attrs and optional attrs). *)
-let generate_part_code ~loc ~buf_ident part =
+   all codegen paths (buffer, dynamic attrs and optional attrs). Returns the
+   bindings to hoist before the closure and the write op to run inside it. *)
+let generate_part_code ~loc ~buf_ident part : binding list * expression =
   match part with
   | Static_analysis.Static_str s ->
       let s_expr = estring ~loc s in
-      [%expr Buffer.add_string [%e buf_ident] [%e s_expr]]
+      ([], [%expr Buffer.add_string [%e buf_ident] [%e s_expr]])
   | Static_analysis.Dynamic_string expr ->
-      [%expr JSX.escape [%e buf_ident] [%e expr]]
+      let pat, ident = fresh_var ~loc () in
+      ([ (pat, expr) ], [%expr JSX.escape [%e buf_ident] [%e ident]])
   | Static_analysis.Dynamic_int expr ->
       (* Int.to_string cannot produce escapable characters, skip JSX.escape *)
-      [%expr Buffer.add_string [%e buf_ident] (Int.to_string [%e expr])]
+      let pat, ident = fresh_var ~loc () in
+      ( [ (pat, expr) ],
+        [%expr Buffer.add_string [%e buf_ident] (Int.to_string [%e ident])]
+      )
   | Static_analysis.Dynamic_float expr ->
       (* Float.to_string cannot produce escapable characters, skip JSX.escape *)
-      [%expr Buffer.add_string [%e buf_ident] (Float.to_string [%e expr])]
+      let pat, ident = fresh_var ~loc () in
+      ( [ (pat, expr) ],
+        [%expr Buffer.add_string [%e buf_ident] (Float.to_string [%e ident])]
+      )
   | Static_analysis.Dynamic_format (fmt, args) ->
-      generate_dynamic_format_code ~loc ~buf_ident fmt args
+      let bindings, new_args =
+        List.fold_left args ~init:([], [])
+          ~f:(fun (bindings, new_args) (label, arg_expr) ->
+            let pat, ident = fresh_var ~loc () in
+            ((pat, arg_expr) :: bindings, (label, ident) :: new_args)
+        )
+      in
+      ( List.rev bindings,
+        generate_dynamic_format_code ~loc ~buf_ident fmt (List.rev new_args)
+      )
   | Static_analysis.Dynamic_element expr -> (
       match match_spliceable_buffer_expr expr with
-      | Some (_size, ops) ->
-          (* Splice the child's buffer operations directly into the parent's
-             sequence, skipping the intermediate buffer allocation and string
-             copies. The spliced ops reference [buffer_var_name], which
-             resolves to the parent's buffer once the inner [let] is gone. *)
-          ops
+      | Some (_size, bindings, ops) ->
+          (* Splice the child's bindings and ops directly into the parent's,
+             skipping the intermediate closure and JSX.write indirection. *)
+          (bindings, ops)
       | None ->
-          [%expr JSX.write [%e buf_ident] [%e expr]]
+          let pat, ident = fresh_var ~loc () in
+          ([ (pat, expr) ], [%expr JSX.write [%e buf_ident] [%e ident]])
     )
 
 (* Extra buffer size gained by splicing children: a spliceable child
@@ -423,13 +413,42 @@ let extra_splice_size ~reserved parts =
       match part with
       | Static_analysis.Dynamic_element expr -> (
           match match_spliceable_buffer_expr expr with
-          | Some (size, _ops) ->
+          | Some (size, _bindings, _ops) ->
               acc + max 0 (size - reserved)
           | None ->
               acc
         )
       | _ ->
           acc
+  )
+
+(* Combine the (bindings, op) pairs for a sequence of parts, in evaluation
+   order, into the overall bindings list and the ops sequence. *)
+let combine_codes codes =
+  let bindings =
+    List.fold_right codes ~init:[] ~f:(fun (b, _) acc -> b @ acc)
+  in
+  let ops = List.map ~f:snd codes in
+  (bindings, ops)
+
+(* Wrap [ops] (a list of unit-typed write operations) in a [JSX.writer]
+   closure over [buf_pat], then wrap that in the [bindings] let-chain so every
+   hoisted user expression still evaluates eagerly, in source order, exactly
+   as it did when it was written inline in the ops sequence. *)
+let wrap_in_writer ~loc ~buf_pat ~bindings ~ops ~buffer_size_expr =
+  let body =
+    List.fold_right ops ~init:[%expr ()] ~f:(fun op acc ->
+        [%expr
+          [%e op];
+          [%e acc]]
+    )
+  in
+  let closure = pexp_fun ~loc Nolabel None buf_pat body in
+  let writer_call = [%expr JSX.writer [%e buffer_size_expr] [%e closure]] in
+  List.fold_right bindings ~init:writer_call ~f:(fun (pat, expr) acc ->
+      [%expr
+        let [%p pat] = [%e expr] in
+        [%e acc]]
   )
 
 let generate_buffer_code ~loc ~parts ~static_size ~dynamic_count =
@@ -448,19 +467,9 @@ let generate_buffer_code ~loc ~parts ~static_size ~dynamic_count =
       default_buffer_size
   in
   let buffer_size_expr = eint ~loc buffer_size in
-  let ops = List.map ~f:(generate_part_code ~loc ~buf_ident) parts in
-  let seq =
-    List.fold_right ops ~init:[%expr ()] ~f:(fun op acc ->
-        [%expr
-          [%e op];
-          [%e acc]]
-    )
-  in
-
-  [%expr
-    let [%p buf_pat] = Buffer.create [%e buffer_size_expr] in
-    [%e seq];
-    JSX.unsafe (Buffer.contents [%e buf_ident])]
+  let codes = List.map ~f:(generate_part_code ~loc ~buf_ident) parts in
+  let bindings, ops = combine_codes codes in
+  wrap_in_writer ~loc ~buf_pat ~bindings ~ops ~buffer_size_expr
 
 let generate_dynamic_attrs_code ~loc analysis =
   let tag_name, static_attrs, dynamic_attrs, children_parts, is_self_closing =
@@ -525,47 +534,59 @@ let generate_dynamic_attrs_code ~loc analysis =
       Buffer.add_string [%e buf_ident] [%e static_attrs_expr]]
   in
 
-  (* Generate code for each dynamic attribute *)
+  (* Generate code for each dynamic attribute: the attribute's own expression
+     is hoisted into a binding (evaluated eagerly, same as before), the op
+     writes from that binding instead of from the raw expression. *)
   let generate_dynamic_attr_code
-      ((info : Static_analysis.attr_render_info), expr) =
+      ((info : Static_analysis.attr_render_info), expr) :
+      binding list * expression =
     let html_name_expr = estring ~loc info.html_name in
-    match info.is_boolean with
-    | true ->
-        (* Boolean attributes *)
-        [%expr
-          if [%e expr] then (
+    let pat, ident = fresh_var ~loc () in
+    let op =
+      match info.is_boolean with
+      | true ->
+          (* Boolean attributes *)
+          [%expr
+            if [%e ident] then (
+              Buffer.add_char [%e buf_ident] ' ';
+              Buffer.add_string [%e buf_ident] [%e html_name_expr]
+            )]
+      | false ->
+          (* String/int attributes *)
+          let value_escape_code =
+            match info.kind with
+            | Html_attributes.String ->
+                [%expr JSX.escape [%e buf_ident] [%e ident]]
+            | Html_attributes.Int ->
+                [%expr
+                  Buffer.add_string [%e buf_ident] (Int.to_string [%e ident])]
+            | Html_attributes.Bool ->
+                [%expr
+                  Buffer.add_string [%e buf_ident] (Bool.to_string [%e ident])]
+            | Html_attributes.BooleanishString ->
+                [%expr
+                  Buffer.add_string [%e buf_ident] (Bool.to_string [%e ident])]
+            | Html_attributes.Polyvariant options ->
+                let match_expr =
+                  polyvariant_to_string_match ~loc options ident
+                in
+                [%expr Buffer.add_string [%e buf_ident] [%e match_expr]]
+          in
+          [%expr
             Buffer.add_char [%e buf_ident] ' ';
-            Buffer.add_string [%e buf_ident] [%e html_name_expr]
-          )]
-    | false ->
-        (* String/int attributes *)
-        let value_escape_code =
-          match info.kind with
-          | Html_attributes.String ->
-              [%expr JSX.escape [%e buf_ident] [%e expr]]
-          | Html_attributes.Int ->
-              [%expr Buffer.add_string [%e buf_ident] (Int.to_string [%e expr])]
-          | Html_attributes.Bool ->
-              [%expr
-                Buffer.add_string [%e buf_ident] (Bool.to_string [%e expr])]
-          | Html_attributes.BooleanishString ->
-              [%expr
-                Buffer.add_string [%e buf_ident] (Bool.to_string [%e expr])]
-          | Html_attributes.Polyvariant options ->
-              let match_expr = polyvariant_to_string_match ~loc options expr in
-              [%expr Buffer.add_string [%e buf_ident] [%e match_expr]]
-        in
-        [%expr
-          Buffer.add_char [%e buf_ident] ' ';
-          Buffer.add_string [%e buf_ident] [%e html_name_expr];
-          Buffer.add_string [%e buf_ident] "=\"";
-          [%e value_escape_code];
-          Buffer.add_char [%e buf_ident] '"']
+            Buffer.add_string [%e buf_ident] [%e html_name_expr];
+            Buffer.add_string [%e buf_ident] "=\"";
+            [%e value_escape_code];
+            Buffer.add_char [%e buf_ident] '"']
+    in
+    ([ (pat, expr) ], op)
   in
 
-  let dynamic_attr_ops = List.map ~f:generate_dynamic_attr_code dynamic_attrs in
+  let dynamic_attr_codes =
+    List.map ~f:generate_dynamic_attr_code dynamic_attrs
+  in
 
-  let children_ops =
+  let children_codes =
     List.map ~f:(generate_part_code ~loc ~buf_ident) children_parts
   in
 
@@ -588,28 +609,18 @@ let generate_dynamic_attrs_code ~loc analysis =
         Buffer.add_char [%e buf_ident] '>']
   in
 
-  (* Combine all operations *)
-  let all_ops =
-    (open_tag_start :: dynamic_attr_ops)
-    @ [ open_tag_end ]
+  (* Combine all operations, in evaluation order *)
+  let all_codes =
+    (([], open_tag_start) :: dynamic_attr_codes)
+    @ [ ([], open_tag_end) ]
     @
     if is_self_closing then
-      [ close_tag ]
+      [ ([], close_tag) ]
     else
-      children_ops @ [ close_tag ]
+      children_codes @ [ ([], close_tag) ]
   in
-  let seq =
-    List.fold_right all_ops ~init:[%expr ()] ~f:(fun op acc ->
-        [%expr
-          [%e op];
-          [%e acc]]
-    )
-  in
-
-  [%expr
-    let [%p buf_pat] = Buffer.create [%e buffer_size_expr] in
-    [%e seq];
-    JSX.unsafe (Buffer.contents [%e buf_ident])]
+  let bindings, ops = combine_codes all_codes in
+  wrap_in_writer ~loc ~buf_pat ~bindings ~ops ~buffer_size_expr
 
 let generate_optional_attrs_code ~loc analysis =
   let tag_name, static_attrs, optional_attrs, children_parts, is_self_closing =
@@ -677,56 +688,62 @@ let generate_optional_attrs_code ~loc analysis =
       [%expr Buffer.add_char [%e buf_ident] '>']
   in
 
-  (* Generate code for each optional attribute *)
+  (* Generate code for each optional attribute: hoist the option-valued
+     expression itself, then match on the hoisted binding. *)
   let generate_optional_attr_code
-      ((info : Static_analysis.attr_render_info), expr) =
+      ((info : Static_analysis.attr_render_info), expr) :
+      binding list * expression =
     let html_name_expr = estring ~loc info.html_name in
-    match info.is_boolean with
-    | true ->
-        (* Boolean attributes: add attribute name if Some true *)
-        [%expr
-          match [%e expr] with
-          | Some true ->
-              Buffer.add_char [%e buf_ident] ' ';
-              Buffer.add_string [%e buf_ident] [%e html_name_expr]
-          | Some false | None ->
-              ()]
-    | false ->
-        (* String/int attributes: add attribute with value if Some *)
-        let value_escape_code =
-          match info.kind with
-          | Html_attributes.String ->
-              [%expr JSX.escape [%e buf_ident] v]
-          | Html_attributes.Int ->
-              [%expr Buffer.add_string [%e buf_ident] (Int.to_string v)]
-          | Html_attributes.Bool ->
-              [%expr Buffer.add_string [%e buf_ident] (Bool.to_string v)]
-          | Html_attributes.BooleanishString ->
-              [%expr Buffer.add_string [%e buf_ident] (Bool.to_string v)]
-          | Html_attributes.Polyvariant options ->
-              let match_expr =
-                polyvariant_to_string_match ~loc options [%expr v]
-              in
-              [%expr Buffer.add_string [%e buf_ident] [%e match_expr]]
-        in
-        [%expr
-          match [%e expr] with
-          | Some v ->
-              Buffer.add_char [%e buf_ident] ' ';
-              Buffer.add_string [%e buf_ident] [%e html_name_expr];
-              Buffer.add_string [%e buf_ident] "=\"";
-              [%e value_escape_code];
-              Buffer.add_char [%e buf_ident] '"'
-          | None ->
-              ()]
+    let pat, ident = fresh_var ~loc () in
+    let op =
+      match info.is_boolean with
+      | true ->
+          (* Boolean attributes: add attribute name if Some true *)
+          [%expr
+            match [%e ident] with
+            | Some true ->
+                Buffer.add_char [%e buf_ident] ' ';
+                Buffer.add_string [%e buf_ident] [%e html_name_expr]
+            | Some false | None ->
+                ()]
+      | false ->
+          (* String/int attributes: add attribute with value if Some *)
+          let value_escape_code =
+            match info.kind with
+            | Html_attributes.String ->
+                [%expr JSX.escape [%e buf_ident] v]
+            | Html_attributes.Int ->
+                [%expr Buffer.add_string [%e buf_ident] (Int.to_string v)]
+            | Html_attributes.Bool ->
+                [%expr Buffer.add_string [%e buf_ident] (Bool.to_string v)]
+            | Html_attributes.BooleanishString ->
+                [%expr Buffer.add_string [%e buf_ident] (Bool.to_string v)]
+            | Html_attributes.Polyvariant options ->
+                let match_expr =
+                  polyvariant_to_string_match ~loc options [%expr v]
+                in
+                [%expr Buffer.add_string [%e buf_ident] [%e match_expr]]
+          in
+          [%expr
+            match [%e ident] with
+            | Some v ->
+                Buffer.add_char [%e buf_ident] ' ';
+                Buffer.add_string [%e buf_ident] [%e html_name_expr];
+                Buffer.add_string [%e buf_ident] "=\"";
+                [%e value_escape_code];
+                Buffer.add_char [%e buf_ident] '"'
+            | None ->
+                ()]
+    in
+    ([ (pat, expr) ], op)
   in
 
-  let optional_attr_ops =
+  let optional_attr_codes =
     List.map ~f:generate_optional_attr_code optional_attrs
   in
 
   (* Generate code for children *)
-  let children_ops =
+  let children_codes =
     List.map ~f:(generate_part_code ~loc ~buf_ident) children_parts
   in
 
@@ -742,27 +759,19 @@ let generate_optional_attrs_code ~loc analysis =
   in
 
   (* Combine all operations: open tag start, optional attrs, open tag end, children, close tag *)
-  let all_ops =
+  let all_codes =
     if is_self_closing then
       (* Self-closing tags: open tag start, optional attrs, open tag end (which includes />) *)
-      (open_tag_start :: optional_attr_ops) @ [ open_tag_end ]
+      (([], open_tag_start) :: optional_attr_codes) @ [ ([], open_tag_end) ]
     else
       (* Regular tags: open tag start, optional attrs, open tag end (>), children, close tag *)
-      (open_tag_start :: optional_attr_ops)
-      @ [ open_tag_end ] @ children_ops @ [ close_tag ]
+      (([], open_tag_start) :: optional_attr_codes)
+      @ [ ([], open_tag_end) ]
+      @ children_codes
+      @ [ ([], close_tag) ]
   in
-  let seq =
-    List.fold_right all_ops ~init:[%expr ()] ~f:(fun op acc ->
-        [%expr
-          [%e op];
-          [%e acc]]
-    )
-  in
-
-  [%expr
-    let [%p buf_pat] = Buffer.create [%e buffer_size_expr] in
-    [%e seq];
-    JSX.unsafe (Buffer.contents [%e buf_ident])]
+  let bindings, ops = combine_codes all_codes in
+  wrap_in_writer ~loc ~buf_pat ~bindings ~ops ~buffer_size_expr
 
 let rewrite_node_unoptimized ~loc tag_name args children =
   let dom_node_name = estring ~loc tag_name in
