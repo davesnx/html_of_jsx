@@ -114,4 +114,44 @@ Treat changes under about 2% as inconclusive and re-run.
 
 ## What's Been Tried
 
-(Update as experiments accumulate.)
+Batch 1 (base c2de07e, baseline 833 us):
+
+- **Writer closures** (KEPT, aac5bd8, 661 us, -21%). `Writer of {size; write}`
+  element; the PPX hoists every user expression into `let __html_vN` in
+  evaluation order and returns `JSX.writer size (fun __html_buf -> ops)`;
+  the splicer merges child let-chains and ops into the parent. Removes the
+  Buffer, `Buffer.contents` copy and `add_string` copy at every component
+  boundary. minor_words 303k -> 111k. Trade-off: rendering the same
+  element value twice re-runs the writes (`table_prebuilt_us` 0 -> 123).
+  Needs ppxlib >= 0.36 for the `Pexp_function` match.
+- **Coalesce static fragments** (runner-up, 790 us, -5%). One
+  `Buffer.add_string` per run of static text in the dynamic/optional
+  attribute codegen; unifies both attribute paths and fixes the dropped
+  optional attribute bug. To be rebased onto the winner.
+- **write_int digit writer** (runner-up, 788 us, -5%). Replaces
+  `Int.to_string` (C snprintf, ~44 ns) with a digit loop (~11 ns). To be
+  rebased onto the winner.
+
+Measurement lesson: runs taken while another worktree compiles show +30%
+spikes on single scenarios. Measure only when workers are idle.
+
+Batch 2 (base aac5bd8, best 661 us):
+
+- **Adaptive render capacity** (KEPT, 62e75c7, 500 us, -24%). `render`
+  uses `max w.size last_render_size` (an `Atomic.t`) as the initial buffer
+  capacity and records the actual length afterwards. Removes the outer
+  buffer's doubling chain (major_words 243k -> 122k). Cost: with
+  alternating page sizes the hint is wrong every time (`mixed_us` 160 ->
+  176). The harness loops one page type, which is this change's best case.
+- **Coalesce static fragments, rebased** (runner-up 608 us, then KEPT as a
+  combination on top of the capacity hint: 8899e5f, 470 vs 507 us in
+  alternating runs, -7%). Also fixes the dropped optional attribute bug.
+- **write_int, rebased** (runner-up, 623 us, -6%). Re-applied in batch 3.
+
+Segment 1 (from 4775dea): `total_us` now also includes the `mixed`
+scenario (Table then Shallow, alternating), so a hint that handles mixed
+traffic can win on the primary metric. Baseline 654.5 us.
+
+Measurement lesson 2: the host is shared (loadavg 120-150 on 512 cores);
+absolute numbers drift 10-50% between minutes. Decide only from runs that
+alternate candidate and current best on the same core in the same window.
