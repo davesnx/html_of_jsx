@@ -175,14 +175,29 @@ let write out element =
   in
   write element
 
+(* [w.size] is a compile-time estimate (static bytes + a fixed cost per
+   dynamic hole): it cannot see how many bytes a runtime child (an array
+   built from a list of rows, say) will actually produce, so a large page
+   can far exceed it and grow its buffer through several doubling-plus-copy
+   passes before [render] returns. A server renders many similar pages back
+   to back, so remembering the last rendered length and using it as a floor
+   for the next capacity converges to the right size after one request.
+   [last_render_size] is overwritten with the exact size on every render (not
+   folded into a running max), so a small page following a large one only
+   over-allocates once: the next render already sees its own true size. *)
+let last_render_size = Atomic.make 0
+
 let render element =
   match element with
   | Null ->
       ""
   | Writer w ->
-      let out = Buffer.create w.size in
+      let cap = max w.size (Atomic.get last_render_size) in
+      let out = Buffer.create cap in
       w.write out;
-      Buffer.contents out
+      let result = Buffer.contents out in
+      Atomic.set last_render_size (String.length result);
+      result
   | Unsafe out ->
       (* The ppx compiles most elements down to [Unsafe html], render is a
          no-op in that case: return the string without copying. *)

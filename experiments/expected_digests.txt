@@ -9,3 +9,4 @@ CHECK shallow_tree=b4fc7a3163a2eaee7ecaf8efd52bea26 len=3463
 CHECK props_heavy=45ad1e1f06fb96f650ace6c1dc824d4e len=65883
 CHECK table_prebuilt=8bd989a5d82af4ad5da10fdc12870bd0 len=137487
 CHECK trivial=bc5b60ab9f17df06536e600d6426881f len=22
+CHECK mixed=b4fc7a3163a2eaee7ecaf8efd52bea26 len=3463

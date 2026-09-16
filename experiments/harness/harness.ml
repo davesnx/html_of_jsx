@@ -24,6 +24,13 @@ let monitors =
   [
     ("table_prebuilt", Scenarios.Table.render_prebuilt);
     ("trivial", Scenarios.Trivial.render);
+    (* Alternates a 137 KB page with a 3 KB page so a render-size heuristic
+       that only learns from the previous render is exposed here. *)
+    ( "mixed",
+      fun () ->
+        ignore (Sys.opaque_identity (Scenarios.Table.render ()));
+        Scenarios.ShallowTree.render ()
+    );
   ]
 
 let repeats = ref 9
