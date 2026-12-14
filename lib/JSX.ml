@@ -100,19 +100,47 @@ and escape_entity buf s length run_start i entity =
   Buffer.add_string buf entity;
   escape_loop buf s length (i + 1) (i + 1)
 
-let escape buf s = escape_loop buf s (String.length s) 0 0
+(* XOR turns matching bytes into zeros. Subtracting one sets their high
+   bits; mask out bytes that already had a high bit. Borrows can flag an
+   adjacent byte too, so only use the result to skip entire clean words. *)
+let[@inline always] matching_bytes word c =
+  let ones = 0x0101010101010101L in
+  let repeated = Int64.mul (Int64.of_int (Char.code c)) ones in
+  Int64.sub (Int64.logxor word repeated) ones
 
-(* [true] when [escape] would write [s] unchanged *)
-let rec is_clean_string_from s length i =
-  i = length
-  ||
-  match String.unsafe_get s i with
-  | '&' | '<' | '>' | '\'' | '"' ->
-      false
-  | _ ->
-      is_clean_string_from s length (i + 1)
+let rec skip_clean_words s limit i =
+  if i > limit then
+    i
+  else
+    let open Int64 in
+    let word = String.get_int64_ne s i in
+    let quotes = logor (matching_bytes word '"') (matching_bytes word '\'') in
+    let angles = logor (matching_bytes word '<') (matching_bytes word '>') in
+    let special = logor (logor quotes angles) (matching_bytes word '&') in
+    if logand special (logand (lognot word) 0x8080808080808080L) = 0L then
+      skip_clean_words s limit (i + 8)
+    else
+      i
 
-let is_clean_string s = is_clean_string_from s (String.length s) 0
+let[@inline always] clean_prefix s length =
+  if length >= 32 && Sys.backend_type = Sys.Native then
+    skip_clean_words s (length - 8) 0
+  else
+    0
+
+let escape buf s =
+  let length = String.length s in
+  escape_loop buf s length 0 (clean_prefix s length)
+
+let rec first_escape s length i =
+  if i = length then
+    i
+  else
+    match String.unsafe_get s i with
+    | '&' | '<' | '>' | '\'' | '"' ->
+        i
+    | _ ->
+        first_escape s length (i + 1)
 
 let rec write_int_digits buf n =
   if n <= -10 then (
@@ -255,33 +283,56 @@ let write out element =
   in
   write element
 
+(* Remove the buffer while it is in use: writers can render recursively or
+   concurrently. A writer that raises leaves its partial output uncached. *)
+let spare_buffer = Atomic.make None
+let max_cached_output = 256 * 1024
+
+let render_buffered size write =
+  let cacheable = size <= max_cached_output in
+  let out =
+    if cacheable then
+      match Atomic.exchange spare_buffer None with
+      | Some out ->
+          out
+      | None ->
+          Buffer.create size
+    else
+      Buffer.create size
+  in
+  write out;
+  let html = Buffer.contents out in
+  if cacheable && String.length html <= max_cached_output then (
+    Buffer.clear out;
+    Atomic.set spare_buffer (Some out)
+  );
+  html
+
 let render element =
   match element with
   | Null ->
       ""
   | Writer w ->
-      let out = Buffer.create w.size in
-      w.write out;
-      Buffer.contents out
+      render_buffered w.size w.write
   | Unsafe out ->
       (* The ppx compiles most elements down to [Unsafe html], render is a
          no-op in that case: return the string without copying. *)
       out
-  | String text when is_clean_string text ->
-      (* Nothing to escape: return the string without copying. *)
-      text
   | String text ->
-      let out = Buffer.create (String.length text + 16) in
-      escape out text;
-      Buffer.contents out
+      let length = String.length text in
+      let i = first_escape text length (clean_prefix text length) in
+      if i = length then
+        text
+      else
+        render_buffered (length + 16) (fun out ->
+            escape_loop out text length 0 i
+        )
   | Int i ->
       Int.to_string i
   | Float f ->
       Float.to_string f
   | element ->
-      let out = Buffer.create 256 in
-      write out element;
-      Buffer.contents out
+      render_buffered 256 (fun out -> write out element)
 
 let render_to_channel (chan : out_channel) element =
   let out = Buffer.create 256 in

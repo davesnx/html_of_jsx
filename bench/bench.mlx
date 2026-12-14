@@ -272,6 +272,13 @@ let scenarios =
   ]
 
 let escape_benchmarks =
+  let long = String.make 4096 'a' in
+  let late_escape = long ^ "&" in
+  let buf = Buffer.create 4112 in
+  let escape text () =
+    Buffer.clear buf;
+    JSX.escape buf text
+  in
   [
     ( "escape (clean)",
       fun () ->
@@ -285,6 +292,8 @@ let escape_benchmarks =
         JSX.escape buf "<script>alert('XSS')</script>";
         ignore (Buffer.contents buf)
     );
+    ("escape (4 KiB clean, reused buffer)", escape long);
+    ("escape (4 KiB then &, reused buffer)", escape late_escape);
   ]
 
 let runs_to_json runs =

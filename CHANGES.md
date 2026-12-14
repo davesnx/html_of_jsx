@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `JSX.render` reuses a spare output buffer. Custom `JSX.writer` callbacks must only append to their buffer and must not retain it after returning.
+- `JSX.escape` and `JSX.render` scan long text eight bytes at a time in native OCaml, with no new dependencies.
 - PPX: add the `-alpinejs` flag, which enables Alpine.js directives (`x_data`, `x_show`, `x_model`, ...) and `x_on_<event>` and `x_bind_<attribute>` for common events and attributes, rendered as `x-on:<event>` and `x-bind:<attribute>` (@davesnx)
 - Restore the `doc` field in `html_of_jsx.opam`, pointing at the docs site (#64, @davesnx)
 - Benchmarks: add `bench/vs` (`make bench-vs`), which compares render speed with TyXML and pure-html on the same pages, as build + render and as render only (@davesnx)

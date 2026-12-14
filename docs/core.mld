@@ -342,7 +342,9 @@ JSX.render_streaming
 
 {2 Reusing a buffer}
 
-[JSX.render] allocates a new buffer on every call and grows it until the page fits. For large pages that growth is a significant part of the render time. When you render many pages, keep one buffer and write into it with [JSX.write]. [Buffer.clear] empties the buffer without freeing its storage, so the next render starts with a buffer that is already big enough:
+[JSX.render] keeps one spare buffer for repeated renders. Nested and concurrent renders never share a buffer while writing. A render with a size hint or output larger than 256 KiB does not return its buffer to the cache. If you use [JSX.writer] directly, only append to the supplied buffer and do not keep it after the callback returns.
+
+Use [JSX.write] to manage your own buffer, for example to write to a channel without creating a string. [Buffer.clear] empties the buffer without freeing its storage:
 
 {@reasonml[
 let buf = Buffer.create(4096);
