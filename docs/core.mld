@@ -204,6 +204,25 @@ let html = JSX.render (
 )
 ]}
 
+{2 Writing large collections}
+
+For a large collection, [JSX.writer] can loop over the input without building a list of elements. When you pass inline JSX directly to [JSX.write] with a local buffer variable, the PPX writes the markup into that buffer without creating a writer for each row.
+
+{@reasonml[
+let rows = names =>
+  JSX.writer(32 * Array.length(names), out =>
+    Array.iter(name => JSX.write(out, <li> {JSX.string(name)} </li>), names)
+  );
+]}
+{@mlx[
+let rows names =
+  JSX.writer (32 * Array.length names) (fun out ->
+    Array.iter (fun name -> JSX.write out <li>(JSX.string name)</li>) names
+  )
+]}
+
+The size is an estimate in bytes. The loop runs on every render and reads the current contents of [names]. Use [JSX.list] with [List.map] when you need the items evaluated once, at construction.
+
 {2 Fragments}
 
 Sometimes you need to return sibling elements without an extra wrapper. Use fragments for that:

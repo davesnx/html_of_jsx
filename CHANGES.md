@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The PPX inlines JSX passed directly to `JSX.write out` when `out` is a local variable. `JSX.write` also avoids allocating traversal closures on each call.
 - `JSX.render` reuses a spare output buffer. Custom `JSX.writer` callbacks must only append to their buffer and must not retain it after returning.
 - `JSX.escape` and `JSX.render` scan long text eight bytes at a time in native OCaml, with no new dependencies.
 - PPX: add the `-alpinejs` flag, which enables Alpine.js directives (`x_data`, `x_show`, `x_model`, ...) and `x_on_<event>` and `x_bind_<attribute>` for common events and attributes, rendered as `x-on:<event>` and `x-bind:<attribute>` (@davesnx)

@@ -286,6 +286,49 @@ let fragment_spread_escapes () =
   let xs = [ JSX.string "<&>" ] in
   assert_string (JSX.render (<>...xs</>)) "&lt;&amp;&gt;"
 
+let write_rows () =
+  let names = [| "a&b"; "<b>"; "\"" |] in
+  let rows =
+    JSX.writer 64 (fun out ->
+        Array.iteri
+          (fun i name ->
+            if i = 1 then
+              JSX.write out <li class_="alternate">(JSX.string name)</li>
+            else
+              JSX.write out <li title=name>(JSX.int i)</li>
+          )
+          names
+    )
+  in
+  assert_string
+    (JSX.render <ul>rows</ul>)
+    {|<ul><li title="a&amp;b">0</li><li class="alternate">&lt;b&gt;</li><li title="&quot;">2</li></ul>|}
+
+let write_evaluation_order () =
+  let events = ref [] in
+  let track event value =
+    events := event :: !events;
+    value
+  in
+  let __html_buf = "title" in
+  let out = Buffer.create 16 in
+  JSX.write out <br />;
+  JSX.write out
+    <span title=(track "attr" __html_buf)>
+      <b>(JSX.int (track "child" 42))</b>
+      (JSX.string (track "text" (Buffer.contents out)))
+    </span>;
+  assert_string (String.concat "," (List.rev !events)) "attr,child,text";
+  assert_string (Buffer.contents out)
+    {|<br /><span title="title"><b>42</b>&lt;br /&gt;</span>|}
+
+let write_fragment () =
+  let out = Buffer.create 16 in
+  let n = 42 in
+  JSX.write out (<><b>(JSX.int n)</b> <br /></>);
+  JSX.write out <Badge label="ok" />;
+  assert_string (Buffer.contents out) "<b>42</b><br /><span>ok</span>"
+
 let tests =
   ( "Test with mlx",
     [
@@ -337,5 +380,8 @@ let tests =
       test "fragment_spread_in_element" fragment_spread_in_element;
       test "fragment_spread_unit_call" fragment_spread_unit_call;
       test "fragment_spread_escapes" fragment_spread_escapes;
+      test "write rows" write_rows;
+      test "write evaluation order" write_evaluation_order;
+      test "write fragment" write_fragment;
     ]
   )

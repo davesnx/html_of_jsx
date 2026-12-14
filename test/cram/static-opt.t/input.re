@@ -46,9 +46,9 @@ let dynamic_attr_with_formatted_child = (className, name, count) =>
 let dynamic_attr_with_mixed_child = (className, child) =>
   <div class_=className> child </div>;
 let dynamic_bool_attr_with_child = (disabled, name) =>
-  <button disabled=disabled> {JSX.string(name)} </button>;
+  <button disabled> {JSX.string(name)} </button>;
 let dynamic_int_attr_with_child = (tabindex, name) =>
-  <div tabindex=tabindex> {JSX.string(name)} </div>;
+  <div tabindex> {JSX.string(name)} </div>;
 let dynamic_attr_with_int_float_children = (className, count, price) =>
   <div class_=className> {JSX.int(count)} {JSX.float(price)} </div>;
 let optional_and_dynamic = (~id=?, ~cls, ()) => <div ?id class_=cls />;
@@ -77,6 +77,10 @@ let dynamic_float = price => <span> {JSX.float(price)} </span>;
 let mixed_int_string = (count, name) =>
   <p> {JSX.int(count)} {JSX.string(name)} </p>;
 
-let html_dynamic_child = text => <html> <body> {JSX.string(text)} </body> </html>;
+let html_dynamic_child = text =>
+  <html> <body> {JSX.string(text)} </body> </html>;
 let html_dynamic_attr = lang => <html lang> <body /> </html>;
 let html_optional_attr = (~lang=?, ()) => <html ?lang> <body /> </html>;
+
+let write_row = (out, i) => JSX.write(out, <li> {JSX.int(i)} </li>);
+let write_static = out => JSX.write(out, <br />);

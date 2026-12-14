@@ -444,6 +444,29 @@ let combine_codes codes =
   let ops = List.map ~f:snd codes in
   (bindings, ops)
 
+let with_bindings ~loc bindings body =
+  List.fold_right bindings ~init:body ~f:(fun (pat, expr) acc ->
+      [%expr
+        let [%p pat] = [%e expr] in
+        [%e acc]]
+  )
+
+let inline_write ~loc out element =
+  match match_spliceable_buffer_expr element with
+  | Some (_, bindings, ops) ->
+      let buf_pat = ppat_var ~loc { loc; txt = buffer_var_name } in
+      with_bindings ~loc bindings
+        [%expr
+          let [%p buf_pat] = [%e out] in
+          [%e ops]]
+  | None -> (
+      match Static_analysis.extract_jsx_unsafe_literal element with
+      | Some html ->
+          [%expr Stdlib.Buffer.add_string [%e out] [%e estring ~loc html]]
+      | None ->
+          [%expr JSX.write [%e out] [%e element]]
+    )
+
 let wrap_in_writer ~loc ~buf_pat ~bindings ~ops ~buffer_size_expr =
   let body =
     List.fold_right ops ~init:[%expr ()] ~f:(fun op acc ->
@@ -454,11 +477,7 @@ let wrap_in_writer ~loc ~buf_pat ~bindings ~ops ~buffer_size_expr =
   in
   let closure = pexp_fun ~loc Nolabel None buf_pat body in
   let writer_call = [%expr JSX.writer [%e buffer_size_expr] [%e closure]] in
-  List.fold_right bindings ~init:writer_call ~f:(fun (pat, expr) acc ->
-      [%expr
-        let [%p pat] = [%e expr] in
-        [%e acc]]
-  )
+  with_bindings ~loc bindings writer_call
 
 let generate_buffer_code ~loc ~parts ~static_size ~dynamic_count =
   let buf_var = "__html_buf" in
@@ -949,6 +968,22 @@ let rewrite_jsx =
               }
             in
             [%expr JSX.list [%e self#expression list_expr]]
+        | Pexp_apply
+            ( {
+                pexp_desc = Pexp_ident { txt = Ldot (Lident "JSX", "write"); _ };
+                _;
+              },
+              [
+                ( Nolabel,
+                  ({ pexp_desc = Pexp_ident { txt = Lident name; _ }; _ } as out)
+                );
+                (Nolabel, element);
+              ]
+            )
+          when (not !disable_static_optimization)
+               && has_jsx_attr element.pexp_attributes
+               && not (String.starts_with ~prefix:generated_var_prefix name) ->
+            inline_write ~loc:expr.pexp_loc out (self#expression element)
         | _ ->
             super#expression expr
       with Error err -> [%expr [%e err]]

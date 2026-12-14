@@ -369,3 +369,12 @@
       },
     );
   };
+  let write_row = (out, i) => {
+    let __html_v43 = i;
+    let __html_buf = out;
+    Stdlib.Buffer.add_string(__html_buf, "<li>");
+    JSX.write_int(__html_buf, __html_v43);
+    Stdlib.Buffer.add_string(__html_buf, "</li>");
+    ();
+  };
+  let write_static = out => Stdlib.Buffer.add_string(out, "<br />");
