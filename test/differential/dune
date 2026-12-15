@@ -10,6 +10,26 @@
 (rule
  (copy corpus_react.re corpus_react_noopt.re))
 
+(rule
+ (copy indexed.mlx indexed_opt.mlx))
+
+(rule
+ (copy indexed.mlx indexed_noopt.mlx))
+
+(library
+ (name indexed_opt)
+ (modules indexed_opt)
+ (libraries html_of_jsx)
+ (preprocess
+  (pps html_of_jsx.ppx)))
+
+(library
+ (name indexed_noopt)
+ (modules indexed_noopt)
+ (libraries html_of_jsx)
+ (preprocess
+  (pps html_of_jsx.ppx -disable-static-opt)))
+
 (library
  (name corpus_opt)
  (modules corpus_opt)
@@ -41,4 +61,11 @@
 (test
  (name differential)
  (modules differential)
- (libraries corpus_opt corpus_noopt corpus_react_opt corpus_react_noopt))
+ (libraries
+  html_of_jsx
+  indexed_opt
+  indexed_noopt
+  corpus_opt
+  corpus_noopt
+  corpus_react_opt
+  corpus_react_noopt))

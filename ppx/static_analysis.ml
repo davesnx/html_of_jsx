@@ -7,6 +7,7 @@ type static_part =
   | Dynamic_float of expression
   | Dynamic_format of expression * (arg_label * expression) list
   | Dynamic_element of expression
+  | Splice of Render_plan.t
 
 let rec coalesce_static_parts = function
   | Static_str a :: Static_str b :: rest ->
@@ -494,7 +495,7 @@ let extract_jsx_float_literal expr =
   | _ ->
       None
 
-let analyze_child (expr : expression) : static_part =
+let analyze_expression (expr : expression) : static_part =
   List.find_map
     (fun fn -> fn ())
     [
@@ -556,6 +557,12 @@ let analyze_child (expr : expression) : static_part =
       );
     ]
   |> Option.value ~default:(Dynamic_element expr)
+
+let analyze_child = function
+  | Render_plan.Plain expr ->
+      analyze_expression expr
+  | Render_plan.Writer plan ->
+      Splice plan
 
 let analyze_children children =
   match children with

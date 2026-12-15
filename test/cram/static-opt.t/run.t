@@ -327,14 +327,9 @@
     JSX.writer(
       105,
       __html_buf => {
-        Stdlib.Buffer.add_string(__html_buf, "<!DOCTYPE html><html>");
-        {
-          Stdlib.Buffer.add_string(__html_buf, "<body>");
-          JSX.escape(__html_buf, __html_v40);
-          Stdlib.Buffer.add_string(__html_buf, "</body>");
-          ();
-        };
-        Stdlib.Buffer.add_string(__html_buf, "</html>");
+        Stdlib.Buffer.add_string(__html_buf, "<!DOCTYPE html><html><body>");
+        JSX.escape(__html_buf, __html_v40);
+        Stdlib.Buffer.add_string(__html_buf, "</body></html>");
         ();
       },
     );

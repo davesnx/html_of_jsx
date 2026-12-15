@@ -1,0 +1,114 @@
+let indices first last = List.init (last - first) (fun i -> first + i)
+
+let item ~selected ~children () =
+  <li
+    title=( if selected then
+              "é<&"
+            else
+              "x'\""
+          )>
+    <span>children</span>
+  </li>
+
+let page n =
+  <html>
+    <body>
+      <h1>"A & B"</h1>
+      <ul>
+        (List.map
+           (fun i ->
+             <item selected=(i mod 3 == 1)>
+               (JSX.string @@ string_of_int i)
+             </item>
+           )
+           (indices 0 n)
+        |> JSX.list
+        )
+      </ul>
+    </body>
+  </html>
+
+let entry_row ~children () = <p>"#" children "!"</p>
+
+let fixed n =
+  <div>
+    (JSX.list (List.init n (fun i -> <entry_row>(JSX.int i)</entry_row>)))
+  </div>
+
+let numbers n = <pre>(JSX.list (List.init n (fun i -> JSX.int i)))</pre>
+
+let with_effects log n =
+  <div>
+    (JSX.list
+       (List.init n (fun i ->
+            log i;
+            <item selected=(i mod 2 = 0)>(JSX.int i)</item>
+        )
+       )
+    )
+  </div>
+
+let shifted a b = List.init (b - a) (fun i -> a + i + 1)
+
+let custom_range n =
+  <ol>
+    (List.map (fun i -> <entry_row>(JSX.int i)</entry_row>) (shifted 0 n)
+    |> JSX.list
+    )
+  </ol>
+
+let shadow_param ~entry_row n =
+  <div>
+    (JSX.list (List.init n (fun i -> <entry_row>(JSX.int i)</entry_row>)))
+  </div>
+
+module Rebound = struct
+  let entry_row ~children () = <b>children</b>
+  let page n =
+    <div>
+      (JSX.list (List.init n (fun i -> <entry_row>(JSX.int i)</entry_row>)))
+    </div>
+end
+
+module Shadowed = struct
+  let string_of_int i = "<" ^ Int.to_string i
+  let page n =
+    <div>
+      (JSX.list
+         (List.init n (fun i ->
+              <entry_row>(JSX.string (string_of_int i))</entry_row>
+          )
+         )
+      )
+    </div>
+end
+
+module Shadowed_list = struct
+  module List = struct
+    let init n f = Stdlib.List.init n (fun i -> f (i + 42))
+  end
+  let page n = <pre>(JSX.list (List.init n (fun i -> JSX.int i)))</pre>
+end
+
+module Shadowed_mod = struct
+  let ( mod ) _ _ = 1
+  let page n =
+    <ul>
+      (JSX.list
+         (List.init n (fun i -> <item selected=(i mod 3 = 1)>(JSX.int i)</item>))
+      )
+    </ul>
+end
+
+let cases =
+  [
+    page;
+    fixed;
+    numbers;
+    custom_range;
+    shadow_param ~entry_row:(fun ~children () -> <em>children</em>);
+    Rebound.page;
+    Shadowed.page;
+    Shadowed_list.page;
+    Shadowed_mod.page;
+  ]

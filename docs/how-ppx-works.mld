@@ -47,7 +47,8 @@ When a tree mixes static and dynamic parts, the ppx:
 {ul
 {- Pre-computes the static segments as string literals}
 {- Estimates the total buffer size (static bytes + 64 bytes per dynamic part)}
-{- Emits a sequence of [Buffer.add_string] calls}
+{- Evaluates dynamic values in source order when the element is built}
+{- Combines nested writes into a single plan for the render buffer}
 }
 
 {@reasonml[
@@ -55,13 +56,7 @@ let greeting = (~name, ()) => {
   <div class_="greeting"> {JSX.string("Hello, " ++ name ++ "!")} </div>;
 };
 
-/* compiles roughly to:
-   let buf = Buffer.create(<estimated_size>);
-   Buffer.add_string(buf, "<div class=\"greeting\">");
-   JSX.escape(buf, "Hello, " ++ name ++ "!");
-   Buffer.add_string(buf, "</div>");
-   JSX.unsafe(Buffer.contents(buf));
-*/
+let html = JSX.render(greeting(~name="A & B", ()));
 ]}
 
 {@mlx[
@@ -69,18 +64,36 @@ let greeting ~name () =
   <div class_="greeting">
     (JSX.string ("Hello, " ^ name ^ "!"))</div>
 
-(* compiles roughly to:
-   let buf = Buffer.create <estimated_size> in
-   Buffer.add_string buf "<div class=\"greeting\">";
-   JSX.escape buf ("Hello, " ^ name ^ "!");
-   Buffer.add_string buf "</div>";
-   JSX.unsafe (Buffer.contents buf)
-*)
+let html = JSX.render (greeting ~name:"A & B" ())
 ]}
 
 {2 Coalesced static parts}
 
 Adjacent static strings are merged at compile time. For example, a closing tag followed by an opening tag ([</h1><p>]) becomes a single [Buffer.add_string] call rather than two.
+
+{2 Indexed collections}
+
+When the only dynamic content is a sequence of numbered rows, the ppx can
+calculate the final HTML length from the row count and write directly into
+one string. For example:
+
+{@mlx[
+let entry_row ~children () = <li>children</li>
+let numbered n =
+  <ol>
+    (JSX.list (List.init n (fun i -> <entry_row>(JSX.int i)</entry_row>)))
+  </ol>
+]}
+
+This optimization recognizes simple local components with static markup
+around the index. A string attribute can also select between two literals
+based on the index modulo a positive constant. The ppx pre-escapes both
+alternatives. It can also recognize [List.map] over a local zero-based range
+defined with [List.init].
+
+Other callbacks keep their normal evaluation semantics. In particular,
+building a list of elements runs the callback eagerly, and rendering the
+same value again does not repeat its effects.
 
 {2 Dynamic attributes with static children}
 

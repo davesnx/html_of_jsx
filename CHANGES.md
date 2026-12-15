@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The PPX merges adjacent static writes across nested elements, pre-escapes literal string branches of conditional attributes, and renders simple indexed collections into one exact-sized string without changing the JSX API.
 - The PPX inlines JSX passed directly to `JSX.write out` when `out` is a local variable. `JSX.write` also avoids allocating traversal closures on each call.
 - `JSX.render` reuses a spare output buffer. Custom `JSX.writer` callbacks must only append to their buffer and must not retain it after returning.
 - `JSX.escape` and `JSX.render` scan long text eight bytes at a time in native OCaml, with no new dependencies.
