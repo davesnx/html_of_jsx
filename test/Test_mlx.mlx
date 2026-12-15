@@ -288,21 +288,17 @@ let fragment_spread_escapes () =
 
 let write_rows () =
   let names = [| "a&b"; "<b>"; "\"" |] in
-  let rows =
-    JSX.writer 64 (fun out ->
-        Array.iteri
-          (fun i name ->
-            if i = 1 then
-              JSX.write out <li class_="alternate">(JSX.string name)</li>
-            else
-              JSX.write out <li title=name>(JSX.int i)</li>
-          )
-          names
+  let out = Buffer.create 64 in
+  Array.iteri
+    (fun i name ->
+      if i = 1 then
+        JSX.write out <li class_="alternate">(JSX.string name)</li>
+      else
+        JSX.write out <li title=name>(JSX.int i)</li>
     )
-  in
-  assert_string
-    (JSX.render <ul>rows</ul>)
-    {|<ul><li title="a&amp;b">0</li><li class="alternate">&lt;b&gt;</li><li title="&quot;">2</li></ul>|}
+    names;
+  assert_string (Buffer.contents out)
+    {|<li title="a&amp;b">0</li><li class="alternate">&lt;b&gt;</li><li title="&quot;">2</li>|}
 
 let write_evaluation_order () =
   let events = ref [] in

@@ -28,29 +28,6 @@ module Jsx_stress = struct
         </div>
       </body>
     </html>
-
-  let stress_writer ~volume () =
-    let rows =
-      JSX.writer 0 (fun out ->
-          for i = 0 to volume - 1 do
-            if i mod 2 = 0 then
-              JSX.write out
-                <div class_="repeating_value repeating_values-colored">
-                  (JSX.int i)
-                </div>
-            else
-              JSX.write out <div class_="repeating_value">(JSX.int i)</div>
-          done
-      )
-    in
-    JSX.writer
-      (128 + (64 * volume))
-      (fun out ->
-        JSX.write out
-          <html>
-            <head><title>"Stress"</title></head> <body><div>rows</div></body>
-          </html>
-      )
 end
 
 module Tyxml_stress = struct
@@ -470,9 +447,6 @@ let tyxml_elt elt = Format.asprintf "%a" (Tyxml.Html.pp_elt ()) elt
 
 let stress n =
   let jsx = Jsx_stress.stress_render ~volume:n () in
-  let writer = Jsx_stress.stress_writer ~volume:n () in
-  if JSX.render writer <> JSX.render jsx then
-    failwith "stress writer output differs from the list version";
   let ty = Tyxml_stress.stress_render n in
   let pure = Pure_stress.stress_render n in
   ( Printf.sprintf "Stress %d" n,
@@ -480,10 +454,6 @@ let stress n =
       ( "html_of_jsx",
         (fun () -> JSX.render <Jsx_stress.stress_render volume=n />),
         fun () -> JSX.render jsx
-      );
-      ( "jsx writer",
-        (fun () -> JSX.render (Jsx_stress.stress_writer ~volume:n ())),
-        fun () -> JSX.render writer
       );
       ( "tyxml",
         (fun () -> tyxml_doc (Tyxml_stress.stress_render n)),

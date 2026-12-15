@@ -121,12 +121,6 @@ core of dream-html). The pages are the "stress" page from
 with 100, 1000, 10000, and 100000 items, and the 100-row table from
 `bench/scenarios/Table.mlx`.
 
-The stress cases keep the original `html_of_jsx` list as the baseline. The
-`jsx writer` variant uses a pre-sized `JSX.writer`, a loop, literal classes
-and `JSX.int`. It checks byte-for-byte equality with the list version before
-timing. The ratio measures all of these changes together, not just the PPX
-optimization. The loop runs on every render, even with a prebuilt writer.
-
 Each page is measured in two modes:
 
 - `build+render`: the timed function builds the tree and renders it to a
