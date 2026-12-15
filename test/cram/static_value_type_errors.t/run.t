@@ -20,7 +20,7 @@
       "[html_of_jsx] The attribute 'tabindex' expects an int."
     ];
     JSX.writer(
-      75,
+      87,
       __html_buf => {
         Stdlib.Buffer.add_string(__html_buf, "<div tabindex=\"");
         JSX.write_int(__html_buf, __html_v2);
@@ -34,7 +34,7 @@
       "[html_of_jsx] The attribute 'id' expects a string."
     ];
     JSX.writer(
-      75,
+      81,
       __html_buf => {
         Stdlib.Buffer.add_string(__html_buf, "<div id=\"");
         JSX.escape(__html_buf, __html_v3);
@@ -64,7 +64,7 @@
       "[html_of_jsx] The attribute 'tabindex' expects an int."
     ];
     JSX.writer(
-      75,
+      87,
       __html_buf => {
         Stdlib.Buffer.add_string(__html_buf, "<div tabindex=\"");
         JSX.write_int(__html_buf, __html_v5);
@@ -90,7 +90,7 @@
       "[html_of_jsx] The attribute 'type_' expects one of `button | `checkbox | `color | `date | `datetime_local | `email | `file | `hidden | `image | `month | `number | `password | `radio | `range | `reset | `search | `submit | `tel | `text | `time | `url | `week."
     ];
     JSX.writer(
-      73,
+      81,
       __html_buf => {
         Stdlib.Buffer.add_string(__html_buf, "<input type=\"");
         Stdlib.Buffer.add_string(
@@ -160,7 +160,7 @@
       "[html_of_jsx] The attribute 'type_' expects one of `button | `checkbox | `color | `date | `datetime_local | `email | `file | `hidden | `image | `month | `number | `password | `radio | `range | `reset | `search | `submit | `tel | `text | `time | `url | `week."
     ];
     JSX.writer(
-      73,
+      81,
       __html_buf => {
         Stdlib.Buffer.add_string(__html_buf, "<input type=\"");
         Stdlib.Buffer.add_string(
@@ -230,7 +230,7 @@
       "[html_of_jsx] The attribute 'spellcheck' expects a bool."
     ];
     JSX.writer(
-      75,
+      89,
       __html_buf => {
         Stdlib.Buffer.add_string(__html_buf, "<div spellcheck=\"");
         Stdlib.Buffer.add_string(__html_buf, Stdlib.Bool.to_string(__html_v9));
@@ -271,7 +271,7 @@
       "[html_of_jsx] The attribute 'title' expects a string."
     ];
     JSX.writer(
-      75,
+      84,
       __html_buf => {
         Stdlib.Buffer.add_string(__html_buf, "<div title=\"");
         JSX.escape(__html_buf, __html_v12);

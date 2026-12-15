@@ -118,6 +118,31 @@ let static_cases = [
   ),
   case("format mixed", <p> {JSX.format("%s-%s", "lit", s)} </p>, None),
   case(
+    "format escaped literals, dynamic char and ints",
+    {
+      let c = '"';
+      <div id>
+        <p> {JSX.format("<%s>%%&%c:%i/%d", "'", c, neg, n)} </p>
+      </div>;
+    },
+    Some(
+      {|<div id="x&quot;y"><p>&lt;&apos;&gt;%&amp;&quot;:-7/42</p></div>|},
+    ),
+  ),
+  case(
+    "format dynamic width fallback",
+    <p> {JSX.format("<%s>:%04d", id, n)} </p>,
+    Some({|<p>&lt;x&quot;y&gt;:0042</p>|}),
+  ),
+  case(
+    "format nonliteral",
+    {
+      let show = fmt => <p> {JSX.format(fmt, id)} </p>;
+      show("[%s]");
+    },
+    Some({|<p>[x&quot;y]</p>|}),
+  ),
+  case(
     "format padded",
     <p> {JSX.format("%5d|%-5s|", 3, "a")} </p>,
     Some({|<p>    3|a    |</p>|}),

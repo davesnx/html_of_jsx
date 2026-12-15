@@ -256,9 +256,13 @@ let run_bench ~cfg ~name ~render =
     runs_us = latencies;
   }
 
+let formatted_text name count =
+  <p>(JSX.format "Hello, %s! You have %d messages." name count)</p>
+
 let scenarios =
   [
     ("Trivial (static)", Scenarios.Trivial.render);
+    ("Formatted text", fun () -> JSX.render (formatted_text "A & B" 42));
     ("Dashboard", Scenarios.Dashboard.render);
     ("Blog (50 comments)", Scenarios.Blog.render);
     ("Table (100 rows)", Scenarios.Table.render);

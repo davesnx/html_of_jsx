@@ -222,6 +222,32 @@ let evaluation_order () =
     "attr-id,attr-class,child-1,child-2";
   ignore (JSX.render div)
 
+let format_evaluation_order () =
+  let order = ref [] in
+  let track label value =
+    order := label :: !order;
+    value
+  in
+  let page =
+    <div id=(track "id" "x")>
+      <p>
+        (JSX.format "<%s>%c%%:%i" (track "s" "&") (track "c" '\'')
+           (track "i" min_int)
+        )
+      </p>
+      (JSX.string (track "end" "!"))
+    </div>
+  in
+  let trace () = String.concat "," (List.rev !order) in
+  assert_string (trace ()) "id,s,c,i,end";
+  let expected =
+    {|<div id="x"><p>&lt;&amp;&gt;&apos;%:|} ^ string_of_int min_int
+    ^ "</p>!</div>"
+  in
+  assert_string (JSX.render page) expected;
+  assert_string (JSX.render page) expected;
+  assert_string (trace ()) "id,s,c,i,end"
+
 module Badge = struct
   let make ~label () = <span>(JSX.string label)</span>
 end
@@ -323,6 +349,7 @@ let tests =
       test "data_attributes" data_attributes;
       test "optional_and_dynamic_attrs" optional_and_dynamic_attrs;
       test "evaluation_order" evaluation_order;
+      test "format_evaluation_order" format_evaluation_order;
       test "component_inside_literal_element" component_inside_literal_element;
       test "fragment_with_list_tail" fragment_with_list_tail;
       test "fragment_empty" fragment_empty;

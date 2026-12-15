@@ -294,8 +294,6 @@ let transform_attributes ~loc ~tag_name attrs =
   | attrs_expr ->
       attrs_expr
 
-let default_buffer_size = 256
-let buffer_var_name = "__html_buf"
 let generated_var_prefix = "__html_v"
 let var_counter = ref 0
 
@@ -304,101 +302,37 @@ let fresh_var ~loc () =
   let name = Printf.sprintf "%s%d" generated_var_prefix !var_counter in
   (ppat_var ~loc { loc; txt = name }, pexp_ident ~loc { loc; txt = Lident name })
 
-type binding = pattern * expression
+open Render_plan
 
 let generate_dynamic_format_code ~loc ~buf_ident fmt args =
   let callback = [%expr JSX.escape [%e buf_ident]] in
   let base = [%expr Stdlib.Printf.ksprintf [%e callback] [%e fmt]] in
-  pexp_apply ~loc base args
+  let call = match args with [] -> base | _ -> pexp_apply ~loc base args in
+  [%expr ([%e call] : unit)]
 
-(* Buffer splicing: detect a child expression that is exactly the code shape
-   this ppx generates for a dynamic element:
-
-     let __html_v1 = <expr1> in
-     ...
-     JSX.writer <int> (fun __html_buf -> <ops>)
-
-   When a parent element writes such a child with [JSX.write __html_buf child],
-   the child's closure is called through one more indirection. Since every
-   generated closure names its parameter [buffer_var_name], the parent can
-   drop the [JSX.writer] wrapper and the [fun], move the child's bindings into
-   its own let-chain at the child's position (so they still evaluate at the
-   same point, in the same order) and splice <ops> into its own body: every
-   reference to __html_buf inside <ops> then resolves to the parent's buffer.
-
-   Returns [Some (estimated_size, bindings, ops)], or [None] when the
-   expression is not exactly this generated shape. *)
-let match_spliceable_buffer_expr (expr : expression) :
-    (int * binding list * expression) option =
-  let rec split_let_chain acc (e : expression) =
-    match e.pexp_desc with
-    | Pexp_let (Nonrecursive, [ { pvb_pat; pvb_expr; _ } ], body) ->
-        split_let_chain ((pvb_pat, pvb_expr) :: acc) body
-    | _ ->
-        (List.rev acc, e)
-  in
-  let bindings, final = split_let_chain [] expr in
-  let is_generated_binding ((pat : pattern), _) =
-    match pat.ppat_desc with
-    | Ppat_var { txt; _ } ->
-        Stdlib.String.starts_with txt ~prefix:generated_var_prefix
-    | _ ->
-        false
-  in
-  if not (List.for_all bindings ~f:is_generated_binding) then
-    None
-  else
-    match final.pexp_desc with
-    | Pexp_apply
-        ( {
-            pexp_desc = Pexp_ident { txt = Ldot (Lident "JSX", "writer"); _ };
-            _;
-          },
-          [
-            ( Nolabel,
-              { pexp_desc = Pexp_constant (Pconst_integer (size, None)); _ }
-            );
-            (Nolabel, closure);
-          ]
-        ) -> (
-        match closure.pexp_desc with
-        | Pexp_function
-            ( [ { pparam_desc = Pparam_val (Nolabel, None, buf_pat); _ } ],
-              None,
-              Pfunction_body ops
-            ) -> (
-            match (int_of_string_opt size, buf_pat.ppat_desc) with
-            | Some size, Ppat_var { txt = pat_name; _ }
-              when String.equal pat_name buffer_var_name ->
-                Some (size, bindings, ops)
-            | _ ->
-                None
-          )
-        | _ ->
-            None
-      )
-    | _ ->
-        None
-
-let generate_part_code ~loc ~buf_ident part : binding list * expression =
+let generate_part_code ~loc ~buf_ident part =
   match part with
   | Static_analysis.Static_str s ->
-      let s_expr = estring ~loc s in
-      ([], [%expr Stdlib.Buffer.add_string [%e buf_ident] [%e s_expr]])
+      literal s
+  | Static_analysis.Splice plan ->
+      (plan.bindings, plan.ops)
   | Static_analysis.Dynamic_string expr ->
       let pat, ident = fresh_var ~loc () in
-      ([ (pat, expr) ], [%expr JSX.escape [%e buf_ident] [%e ident]])
+      ([ (pat, expr) ], [ Code [%expr JSX.escape [%e buf_ident] [%e ident]] ])
   | Static_analysis.Dynamic_int expr ->
       (* Ints cannot produce escapable characters, skip JSX.escape *)
       let pat, ident = fresh_var ~loc () in
-      ([ (pat, expr) ], [%expr JSX.write_int [%e buf_ident] [%e ident]])
+      ([ (pat, expr) ], [ Code [%expr JSX.write_int [%e buf_ident] [%e ident]] ])
   | Static_analysis.Dynamic_float expr ->
       (* Float.to_string cannot produce escapable characters, skip JSX.escape *)
       let pat, ident = fresh_var ~loc () in
       ( [ (pat, expr) ],
-        [%expr
-          Stdlib.Buffer.add_string [%e buf_ident]
-            (Stdlib.Float.to_string [%e ident])]
+        [
+          Code
+            [%expr
+              Stdlib.Buffer.add_string [%e buf_ident]
+                (Stdlib.Float.to_string [%e ident])];
+        ]
       )
   | Static_analysis.Dynamic_format (fmt, args) ->
       let bindings, new_args =
@@ -409,100 +343,19 @@ let generate_part_code ~loc ~buf_ident part : binding list * expression =
         )
       in
       ( List.rev bindings,
-        generate_dynamic_format_code ~loc ~buf_ident fmt (List.rev new_args)
+        [
+          Code
+            (generate_dynamic_format_code ~loc ~buf_ident fmt (List.rev new_args)
+            );
+        ]
       )
-  | Static_analysis.Dynamic_element expr -> (
-      match match_spliceable_buffer_expr expr with
-      | Some (_size, bindings, ops) ->
-          (bindings, ops)
-      | None ->
-          let pat, ident = fresh_var ~loc () in
-          ([ (pat, expr) ], [%expr JSX.write [%e buf_ident] [%e ident]])
-    )
+  | Static_analysis.Dynamic_element expr ->
+      let pat, ident = fresh_var ~loc () in
+      ([ (pat, expr) ], [ Element ident ])
 
-(* Extra buffer size gained by splicing children: a spliceable child
-   contributes its own estimated size instead of the [reserved] bytes the
-   caller already accounts for per dynamic part. *)
-let extra_splice_size ~reserved parts =
-  List.fold_left parts ~init:0 ~f:(fun acc part ->
-      match part with
-      | Static_analysis.Dynamic_element expr -> (
-          match match_spliceable_buffer_expr expr with
-          | Some (size, _bindings, _ops) ->
-              acc + max 0 (size - reserved)
-          | None ->
-              acc
-        )
-      | _ ->
-          acc
-  )
-
-let combine_codes codes =
-  let bindings =
-    List.fold_right codes ~init:[] ~f:(fun (b, _) acc -> b @ acc)
-  in
-  let ops = List.map ~f:snd codes in
-  (bindings, ops)
-
-let wrap_in_writer ~loc ~buf_pat ~bindings ~ops ~buffer_size_expr =
-  let body =
-    List.fold_right ops ~init:[%expr ()] ~f:(fun op acc ->
-        [%expr
-          [%e op];
-          [%e acc]]
-    )
-  in
-  let closure = pexp_fun ~loc Nolabel None buf_pat body in
-  let writer_call = [%expr JSX.writer [%e buffer_size_expr] [%e closure]] in
-  List.fold_right bindings ~init:writer_call ~f:(fun (pat, expr) acc ->
-      [%expr
-        let [%p pat] = [%e expr] in
-        [%e acc]]
-  )
-
-let generate_buffer_code ~loc ~parts ~static_size ~dynamic_count =
-  let buf_var = "__html_buf" in
-  let buf_ident = pexp_ident ~loc { loc; txt = Lident buf_var } in
-  let buf_pat = ppat_var ~loc { loc; txt = buf_var } in
-  (* Estimate buffer size: static + 64 bytes per dynamic part, plus the
-     estimated size of spliced children *)
-  let estimated_size =
-    static_size + (dynamic_count * 64) + extra_splice_size ~reserved:64 parts
-  in
-  let buffer_size =
-    if estimated_size > 0 then
-      estimated_size
-    else
-      default_buffer_size
-  in
-  let buffer_size_expr = eint ~loc buffer_size in
-  let codes = List.map ~f:(generate_part_code ~loc ~buf_ident) parts in
-  let bindings, ops = combine_codes codes in
-  wrap_in_writer ~loc ~buf_pat ~bindings ~ops ~buffer_size_expr
-
-type attrs_part =
-  | Lit of string
-  | Child of Static_analysis.static_part
-  | Code of binding list * expression
-
-let rec coalesce_attrs_parts = function
-  | Lit a :: Lit b :: rest ->
-      coalesce_attrs_parts (Lit (a ^ b) :: rest)
-  | x :: rest ->
-      x :: coalesce_attrs_parts rest
-  | [] ->
-      []
-
-let generate_attrs_part ~loc ~buf_ident = function
-  | Lit "" ->
-      None
-  | Lit s ->
-      Some
-        ([], [%expr Stdlib.Buffer.add_string [%e buf_ident] [%e estring ~loc s]])
-  | Child part ->
-      Some (generate_part_code ~loc ~buf_ident part)
-  | Code (bindings, e) ->
-      Some (bindings, e)
+let child_chunks ~loc children =
+  List.concat_map ~f:Static_analysis.analyze_child children
+  |> List.map ~f:(generate_part_code ~loc ~buf_ident:(buffer ~loc))
 
 let attr_value_write_code ~loc ~buf_ident
     (info : Static_analysis.attr_render_info) value_expr =
@@ -521,153 +374,60 @@ let attr_value_write_code ~loc ~buf_ident
 
 let attr_item_parts ~loc ~buf_ident (item : Static_analysis.attr_item) =
   let pat, ident = fresh_var ~loc () in
+  let code expr op = ([ (pat, expr) ], [ Code op ]) in
   match item with
   | Static_analysis.Static_item s ->
-      [ Lit s ]
+      literal s
   | Static_analysis.Dynamic_item (info, expr) when info.is_boolean ->
       let html_name_expr = estring ~loc (" " ^ info.html_name) in
-      [
-        Code
-          ( [ (pat, expr) ],
-            [%expr
-              if [%e ident] then
-                Stdlib.Buffer.add_string [%e buf_ident] [%e html_name_expr]]
-          );
-      ]
+      code expr
+        [%expr
+          if [%e ident] then
+            Stdlib.Buffer.add_string [%e buf_ident] [%e html_name_expr]]
   | Static_analysis.Dynamic_item (info, expr) ->
-      [
-        Lit (Printf.sprintf " %s=\"" info.html_name);
-        Code ([ (pat, expr) ], attr_value_write_code ~loc ~buf_ident info ident);
-        Lit "\"";
-      ]
+      ( [ (pat, expr) ],
+        [
+          Literal (Printf.sprintf " %s=\"" info.html_name);
+          Code (attr_value_write_code ~loc ~buf_ident info ident);
+          Literal "\"";
+        ]
+      )
   | Static_analysis.Optional_item (info, expr) when info.is_boolean ->
       let html_name_expr = estring ~loc (" " ^ info.html_name) in
-      [
-        Code
-          ( [ (pat, expr) ],
-            [%expr
-              match [%e ident] with
-              | Some true ->
-                  Stdlib.Buffer.add_string [%e buf_ident] [%e html_name_expr]
-              | Some false | None ->
-                  ()]
-          );
-      ]
+      code expr
+        [%expr
+          match [%e ident] with
+          | Some true ->
+              Stdlib.Buffer.add_string [%e buf_ident] [%e html_name_expr]
+          | Some false | None ->
+              ()]
   | Static_analysis.Optional_item (info, expr) ->
       let name_prefix_expr =
         estring ~loc (Printf.sprintf " %s=\"" info.html_name)
       in
       let value_write = attr_value_write_code ~loc ~buf_ident info [%expr v] in
-      [
-        Code
-          ( [ (pat, expr) ],
-            [%expr
-              match [%e ident] with
-              | Some v ->
-                  Stdlib.Buffer.add_string [%e buf_ident] [%e name_prefix_expr];
-                  [%e value_write];
-                  Stdlib.Buffer.add_char [%e buf_ident] '"'
-              | None ->
-                  ()]
-          );
-      ]
+      code expr
+        [%expr
+          match [%e ident] with
+          | Some v ->
+              Stdlib.Buffer.add_string [%e buf_ident] [%e name_prefix_expr];
+              [%e value_write];
+              Stdlib.Buffer.add_char [%e buf_ident] '"'
+          | None ->
+              ()]
 
-let generate_attrs_code ~loc analysis =
-  let tag_name, attr_items, children_parts, is_self_closing =
-    match analysis with
-    | Static_analysis.Dynamic_attrs_children
-        { tag_name; attr_items; children_parts; is_self_closing } ->
-        (tag_name, attr_items, children_parts, is_self_closing)
-    | _ ->
-        assert false
+let element_plan ~loc tag_name attrs children =
+  let opening =
+    literal (Static_analysis.maybe_add_doctype tag_name ("<" ^ tag_name))
   in
-  let buf_var = "__html_buf" in
-  let buf_ident = pexp_ident ~loc { loc; txt = Lident buf_var } in
-  let buf_pat = ppat_var ~loc { loc; txt = buf_var } in
-  let static_children_size =
-    List.fold_left children_parts ~init:0 ~f:(fun acc part ->
-        match part with
-        | Static_analysis.Static_str s ->
-            acc + String.length s
-        | _ ->
-            acc
-    )
-  in
-  let dynamic_children_count =
-    List.fold_left children_parts ~init:0 ~f:(fun acc part ->
-        match part with Static_analysis.Static_str _ -> acc | _ -> acc + 1
-    )
-  in
-  let static_attrs_size =
-    List.fold_left attr_items ~init:0 ~f:(fun acc item ->
-        match item with
-        | Static_analysis.Static_item s ->
-            acc + String.length s
-        | _ ->
-            acc
-    )
-  in
-  let dynamic_attrs_count =
-    List.fold_left attr_items ~init:0 ~f:(fun acc item ->
-        match item with Static_analysis.Static_item _ -> acc | _ -> acc + 1
-    )
-  in
-  let static_size =
-    String.length tag_name + static_attrs_size + static_children_size
-    +
-    if is_self_closing then
-      4
+  let rest =
+    if Static_analysis.is_self_closing_tag tag_name then
+      [ literal " />" ]
     else
-      5 + String.length tag_name
+      (literal ">" :: child_chunks ~loc (Option.value children ~default:[]))
+      @ [ literal ("</" ^ tag_name ^ ">") ]
   in
-  let estimated_size =
-    static_size
-    + ((dynamic_attrs_count + dynamic_children_count) * 64)
-    + extra_splice_size ~reserved:64 children_parts
-  in
-  let buffer_size =
-    if estimated_size > 0 then
-      estimated_size
-    else
-      default_buffer_size
-  in
-  let buffer_size_expr = eint ~loc buffer_size in
-
-  let attr_parts =
-    List.concat_map ~f:(attr_item_parts ~loc ~buf_ident) attr_items
-  in
-  let children_as_parts =
-    List.map children_parts ~f:(function
-      | Static_analysis.Static_str s ->
-          Lit s
-      | other ->
-          Child other
-      )
-  in
-  let all_parts =
-    Lit (Static_analysis.maybe_add_doctype tag_name ("<" ^ tag_name))
-    :: attr_parts
-    @ [
-        Lit
-          ( if is_self_closing then
-              " />"
-            else
-              ">"
-          );
-      ]
-    @
-    if is_self_closing then
-      []
-    else
-      children_as_parts @ [ Lit ("</" ^ tag_name ^ ">") ]
-  in
-  let codes =
-    List.filter_map
-      ~f:(generate_attrs_part ~loc ~buf_ident)
-      (coalesce_attrs_parts all_parts)
-  in
-  let bindings, ops = combine_codes codes in
-  wrap_in_writer ~loc ~buf_pat ~bindings ~ops ~buffer_size_expr
+  Render_plan.create ~loc ((opening :: attrs) @ rest)
 
 let rec is_pure_expr expr =
   match expr.pexp_desc with
@@ -711,7 +471,7 @@ let bind_in_order ~loc exprs =
 let rewrite_node_unoptimized ~loc tag_name args children =
   let dom_node_name = estring ~loc tag_name in
   let args = List.filter args ~f:(fun (label, _) -> label <> Nolabel) in
-  let children_exprs = Option.value children ~default:[] in
+  let children_exprs = List.map ~f:emit (Option.value children ~default:[]) in
   let bindings, idents =
     bind_in_order ~loc (List.map args ~f:snd @ children_exprs)
   in
@@ -728,36 +488,27 @@ let rewrite_node_unoptimized ~loc tag_name args children =
   let node =
     [%expr JSX.node [%e dom_node_name] [%e attributes] [%e childrens]]
   in
-  List.fold_right bindings ~init:node ~f:(fun (pat, expr) acc ->
-      [%expr
-        let [%p pat] = [%e expr] in
-        [%e acc]]
-  )
-
-let rewrite_node_optimized ~loc tag_name args children =
-  let analysis =
-    Static_analysis.analyze_element ~tag_name ~attrs:args ~children
-  in
-
-  match analysis with
-  | Static_analysis.Fully_static html ->
-      let html_with_doctype = Static_analysis.maybe_add_doctype tag_name html in
-      let html_expr = estring ~loc html_with_doctype in
-      [%expr JSX.unsafe [%e html_expr]]
-  | Static_analysis.Needs_buffer { parts; static_size; dynamic_count } ->
-      generate_buffer_code ~loc ~parts ~static_size ~dynamic_count
-  | Static_analysis.Dynamic_attrs_children _ as attrs_data ->
-      generate_attrs_code ~loc attrs_data
-  | Static_analysis.Cannot_optimize ->
-      rewrite_node_unoptimized ~loc tag_name args children
+  with_bindings ~loc bindings node
 
 let rewrite_node ~loc tag_name args children =
+  let unoptimized () =
+    Plain (rewrite_node_unoptimized ~loc tag_name args children)
+  in
   if !disable_static_optimization then
-    rewrite_node_unoptimized ~loc tag_name args children
+    unoptimized ()
   else
-    rewrite_node_optimized ~loc tag_name args children
+    match Static_analysis.analyze_attributes ~tag_name args with
+    | Validation_failed ->
+        unoptimized ()
+    | All_static s ->
+        element_plan ~loc tag_name [ literal s ] children
+    | Has_attrs items ->
+        let attrs =
+          List.map ~f:(attr_item_parts ~loc ~buf_ident:(buffer ~loc)) items
+        in
+        element_plan ~loc tag_name attrs children
 
-let split_args ~mapper args =
+let split_args ~mapper ~lower args =
   let children = ref (Location.none, []) in
   let rest =
     List.filter_map args ~f:(function
@@ -773,7 +524,7 @@ let split_args ~mapper args =
                   | _ ->
                       e
                 in
-                mapper expression
+                lower expression
               )
               children_expression
           in
@@ -838,60 +589,45 @@ let rewrite_fragment_unoptimized ~loc ~mapper children_expr =
       in
       let bindings, idents = bind_in_order ~loc children in
       let node = [%expr JSX.list [%e elist ~loc idents]] in
-      List.fold_right bindings ~init:node ~f:(fun (pat, expr) acc ->
-          [%expr
-            let [%p pat] = [%e expr] in
-            [%e acc]]
-      )
+      with_bindings ~loc bindings node
 
-(* Analyze fragment children and generate optimized code. Each child is
-   classified with [Static_analysis.analyze_child], so constant children
-   collapse into static strings (with proper escaping for [JSX.string]) and
-   dynamic children get the same buffer codegen as element children,
-   including buffer splicing of nested generated elements. *)
 let optimize_fragment ~loc ~mapper children_expr =
   match extract_children_from_list children_expr with
   | [] -> (
       match children_expr.pexp_desc with
       | Pexp_construct ({ txt = Lident "[]"; _ }, None) ->
-          [%expr JSX.list []]
+          Plain [%expr JSX.list []]
       | _ ->
           (* Not a literal list (e.g. it has an expression tail): keep the
              runtime JSX.list *)
           let transformed_children =
             transform_items_of_list ~loc ~mapper children_expr
           in
-          [%expr JSX.list [%e transformed_children]]
+          Plain [%expr JSX.list [%e transformed_children]]
     )
-  | children -> (
-      let parts =
-        List.map children ~f:(fun child ->
-            Static_analysis.analyze_child (mapper#expression child)
-        )
-        |> Static_analysis.coalesce_static_parts
-      in
-      match parts with
-      | [ Static_analysis.Static_str s ] ->
-          (* Fully static fragment: collapse to a constant string *)
-          [%expr JSX.unsafe [%e estring ~loc s]]
-      | parts ->
-          let static_size = Static_analysis.static_size_of_parts parts in
-          let dynamic_count = Static_analysis.dynamic_count_of_parts parts in
-          generate_buffer_code ~loc ~parts ~static_size ~dynamic_count
-    )
+  | children ->
+      let chunks = child_chunks ~loc (List.map ~f:mapper#lower children) in
+      Render_plan.create ~loc chunks
 
 let rewrite_jsx =
   object (self)
     inherit Ast_traverse.map as super
 
-    method! expression expr =
+    method! expression expr = emit (self#lower expr)
+
+    method lower expr =
       try
         match expr.pexp_desc with
         | Pexp_apply (({ pexp_desc = Pexp_ident _; _ } as tag), args)
           when has_jsx_attr expr.pexp_attributes && is_element_application args
           -> (
             let children, rest_of_args =
-              split_args ~mapper:self#expression args
+              split_args ~mapper:self#expression ~lower:self#lower args
+            in
+            let component id =
+              let children = Option.map (List.map ~f:emit) children in
+              Plain
+                (rewrite_component ~loc:tag.pexp_loc id rest_of_args children)
             in
             match tag.pexp_desc with
             (* div() [@JSX] *)
@@ -910,10 +646,10 @@ let rewrite_jsx =
             | Pexp_ident
                 { txt = Ldot (modulePath, ("createElement" | "make")); loc } ->
                 let id = { loc; txt = Ldot (modulePath, "make") } in
-                rewrite_component ~loc:tag.pexp_loc id rest_of_args children
+                component id
             (* local_function() [@JSX] *)
             | Pexp_ident id ->
-                rewrite_component ~loc:tag.pexp_loc id rest_of_args children
+                component id
             | _ ->
                 assert false
           )
@@ -931,10 +667,10 @@ let rewrite_jsx =
             in
             match (jsx_attr, rest_attributes) with
             | [], _ ->
-                super#expression expr
+                Plain (super#expression expr)
             | _, _rest_attributes ->
                 if !disable_static_optimization then
-                  rewrite_fragment_unoptimized ~loc ~mapper:self expr
+                  Plain (rewrite_fragment_unoptimized ~loc ~mapper:self expr)
                 else
                   optimize_fragment ~loc ~mapper:self expr
           )
@@ -948,10 +684,10 @@ let rewrite_jsx =
                   List.filter ~f:(fun a -> not (is_jsx a)) expr.pexp_attributes;
               }
             in
-            [%expr JSX.list [%e self#expression list_expr]]
+            Plain [%expr JSX.list [%e self#expression list_expr]]
         | _ ->
-            super#expression expr
-      with Error err -> [%expr [%e err]]
+            Plain (super#expression expr)
+      with Error err -> Plain [%expr [%e err]]
   end
 
 let () =

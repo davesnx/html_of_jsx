@@ -204,65 +204,83 @@ let fragment ~(children : element) () = children
 let node tag attributes children = Node { tag; attributes; children }
 let writer size write = Writer { size; write }
 
-let write out element =
-  let rec write_list = function
-    | [] ->
-        ()
-    | x :: xs ->
-        write x;
-        write_list xs
-  and write_attributes = function
-    | [] ->
-        ()
-    | attr :: rest ->
-        write_attribute out attr;
-        write_attributes rest
-  and write element =
-    match element with
-    | Null ->
-        ()
-    | Writer w ->
-        w.write out
-    | List list ->
-        write_list list
-    | Node { tag; attributes; _ } when is_self_closing_tag tag ->
-        Buffer.add_char out '<';
-        Buffer.add_string out tag;
-        write_attributes attributes;
-        Buffer.add_string out " />"
-    | Node { tag; attributes; children } ->
-        if tag = "html" then Buffer.add_string out "<!DOCTYPE html>";
-        Buffer.add_char out '<';
-        Buffer.add_string out tag;
-        write_attributes attributes;
-        Buffer.add_char out '>';
-        write_list children;
-        Buffer.add_string out "</";
-        Buffer.add_string out tag;
-        Buffer.add_char out '>'
-    | String text ->
-        escape out text
-    | Unsafe text ->
-        Buffer.add_string out text
-    | Int i ->
-        write_int out i
-    | Float f ->
-        Buffer.add_string out (Float.to_string f)
-    | Array arr ->
-        for i = 0 to Array.length arr - 1 do
-          write (Array.unsafe_get arr i)
-        done
+let rec write_attributes out = function
+  | [] ->
+      ()
+  | attr :: rest ->
+      write_attribute out attr;
+      write_attributes out rest
+
+let rec write_list out = function
+  | [] ->
+      ()
+  | x :: xs ->
+      write out x;
+      write_list out xs
+
+and write out = function
+  | Null ->
+      ()
+  | Writer w ->
+      w.write out
+  | List list ->
+      write_list out list
+  | Node { tag; attributes; _ } when is_self_closing_tag tag ->
+      Buffer.add_char out '<';
+      Buffer.add_string out tag;
+      write_attributes out attributes;
+      Buffer.add_string out " />"
+  | Node { tag; attributes; children } ->
+      if tag = "html" then Buffer.add_string out "<!DOCTYPE html>";
+      Buffer.add_char out '<';
+      Buffer.add_string out tag;
+      write_attributes out attributes;
+      Buffer.add_char out '>';
+      write_list out children;
+      Buffer.add_string out "</";
+      Buffer.add_string out tag;
+      Buffer.add_char out '>'
+  | String text ->
+      escape out text
+  | Unsafe text ->
+      Buffer.add_string out text
+  | Int i ->
+      write_int out i
+  | Float f ->
+      Buffer.add_string out (Float.to_string f)
+  | Array arr ->
+      for i = 0 to Array.length arr - 1 do
+        write out (Array.unsafe_get arr i)
+      done
+
+(* Writers may render recursively or concurrently. Only a completed render
+   can return its buffer to the slot. *)
+let spare_buffer = Atomic.make None
+let max_cached_output = 256 * 1024
+
+let render_buffered size element =
+  let cacheable = size <= max_cached_output in
+  let cached =
+    if cacheable then
+      Atomic.exchange spare_buffer None
+    else
+      None
   in
-  write element
+  let out = match cached with Some out -> out | None -> Buffer.create size in
+  write out element;
+  let html = Buffer.contents out in
+  if cacheable && String.length html <= max_cached_output then (
+    Buffer.clear out;
+    Atomic.set spare_buffer (Some out)
+  );
+  html
 
 let render element =
   match element with
   | Null ->
       ""
   | Writer w ->
-      let out = Buffer.create w.size in
-      w.write out;
-      Buffer.contents out
+      render_buffered w.size element
   | Unsafe out ->
       (* The ppx compiles most elements down to [Unsafe html], render is a
          no-op in that case: return the string without copying. *)
@@ -271,17 +289,13 @@ let render element =
       (* Nothing to escape: return the string without copying. *)
       text
   | String text ->
-      let out = Buffer.create (String.length text + 16) in
-      escape out text;
-      Buffer.contents out
+      render_buffered (String.length text + 16) element
   | Int i ->
       Int.to_string i
   | Float f ->
       Float.to_string f
   | element ->
-      let out = Buffer.create 256 in
-      write out element;
-      Buffer.contents out
+      render_buffered 256 element
 
 let render_to_channel (chan : out_channel) element =
   let out = Buffer.create 256 in

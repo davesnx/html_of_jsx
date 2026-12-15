@@ -241,6 +241,33 @@ let render_escaped_string =
     (JSX.render (JSX.string "a < b & 'c'"))
     "a &lt; b &amp; &apos;c&apos;"
 
+let render_nested_writer =
+  test "render_nested_writer" @@ fun () ->
+  let inner = JSX.node "b" [] [ JSX.string "a & b" ] in
+  let outer =
+    JSX.writer 1 (fun buf ->
+        Buffer.add_string buf "before";
+        Buffer.add_string buf (JSX.render inner);
+        Buffer.add_string buf "after"
+    )
+  in
+  let first = JSX.render outer in
+  assert_string (JSX.render inner) "<b>a &amp; b</b>";
+  assert_string first "before<b>a &amp; b</b>after"
+
+let render_after_writer_exception =
+  test "render_after_writer_exception" @@ fun () ->
+  let broken =
+    JSX.writer 1 (fun buf ->
+        Buffer.add_string buf "partial";
+        raise Exit
+    )
+  in
+  Alcotest.check_raises "writer exception" Exit (fun () ->
+      ignore (JSX.render broken)
+  );
+  assert_string (JSX.render (JSX.node "br" [] [])) "<br />"
+
 let render_int_child =
   test "render_int_child" @@ fun () ->
   let check n =
@@ -287,6 +314,8 @@ let tests =
       render_streaming_small_document_single_chunk;
       render_clean_string_no_copy;
       render_escaped_string;
+      render_nested_writer;
+      render_after_writer_exception;
       render_int_child;
       render_int_attribute;
     ]

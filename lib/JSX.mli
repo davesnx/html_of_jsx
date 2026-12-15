@@ -367,9 +367,8 @@ val write : Buffer.t -> element -> unit
     This is an advanced function used mostly by the PPX for optimized rendering
     when building HTML strings incrementally.
 
-    It also lets you reuse one buffer across renders: call [Buffer.clear], then
-    [write]. This avoids growing a new buffer for every page, which [render]
-    does.
+    To manage your own buffer across renders, call [Buffer.clear], then [write].
+    [render] can also reuse an internal buffer when available.
 
     {@reasonml[
       let buf = Buffer.create(256);
@@ -388,9 +387,9 @@ val writer : int -> (Buffer.t -> unit) -> element
     This is an advanced function used mostly by the PPX for optimized rendering:
     it lets a child element write into whatever buffer its parent is already
     using, instead of building its own string that the parent then has to copy.
-    [size] is the estimated number of bytes the write will produce; it is used
-    to preallocate a buffer when the element is rendered on its own (e.g. with
-    [render]).
+    [size] is a hint for allocating a fresh buffer when needed. The callback
+    must only append to the buffer and must not retain it after returning:
+    [render] may reuse it for another request.
 
     {@reasonml[
       let element: JSX.element =

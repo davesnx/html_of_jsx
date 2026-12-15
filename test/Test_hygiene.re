@@ -102,8 +102,13 @@ let stdlib_bool_printf_shadowed =
     let b = true;
     let n = 3;
     assert_string(
-      JSX.render(<div spellcheck=b hidden=b> {JSX.format("%d", n)} </div>),
-      {|<div spellcheck="true" hidden>3</div>|},
+      JSX.render(
+        <div spellcheck=b hidden=b>
+          {JSX.format("%d", n)}
+          {JSX.format(":%02d", n)}
+        </div>,
+      ),
+      {|<div spellcheck="true" hidden>3:03</div>|},
     );
   });
 

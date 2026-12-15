@@ -2,7 +2,7 @@
   let decimal_attr = {
     let __html_v1 = 99999999999999999999;
     JSX.writer(
-      75,
+      87,
       __html_buf => {
         Stdlib.Buffer.add_string(__html_buf, "<div tabindex=\"");
         JSX.write_int(__html_buf, __html_v1);
@@ -14,7 +14,7 @@
   let hex_attr = {
     let __html_v2 = 0xFFFFFFFFFFFFFFFF;
     JSX.writer(
-      75,
+      87,
       __html_buf => {
         Stdlib.Buffer.add_string(__html_buf, "<div tabindex=\"");
         JSX.write_int(__html_buf, __html_v2);
@@ -41,7 +41,7 @@
       71,
       __html_buf => {
         Stdlib.Buffer.add_string(__html_buf, "<p>");
-        Stdlib.Printf.ksprintf(JSX.escape(__html_buf), "%d", __html_v4);
+        JSX.write_int(__html_buf, __html_v4);
         Stdlib.Buffer.add_string(__html_buf, "</p>");
         ();
       },

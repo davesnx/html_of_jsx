@@ -47,36 +47,32 @@ When a tree mixes static and dynamic parts, the ppx:
 {ul
 {- Pre-computes the static segments as string literals}
 {- Estimates the total buffer size (static bytes + 64 bytes per dynamic part)}
-{- Emits a sequence of [Buffer.add_string] calls}
+{- Binds dynamic values in source order when the element is built}
+{- Combines writes from nested tags and fragments into one render plan}
 }
 
 {@reasonml[
 let greeting = (~name, ()) => {
-  <div class_="greeting"> {JSX.string("Hello, " ++ name ++ "!")} </div>;
+  <div class_="greeting"> {JSX.format("Hello, %s!", name)} </div>;
 };
 
-/* compiles roughly to:
-   let buf = Buffer.create(<estimated_size>);
-   Buffer.add_string(buf, "<div class=\"greeting\">");
-   JSX.escape(buf, "Hello, " ++ name ++ "!");
-   Buffer.add_string(buf, "</div>");
-   JSX.unsafe(Buffer.contents(buf));
-*/
+let html = JSX.render(greeting(~name="A & B", ()));
 ]}
 
 {@mlx[
 let greeting ~name () =
-  <div class_="greeting">
-    (JSX.string ("Hello, " ^ name ^ "!"))</div>
+  <div class_="greeting">(JSX.format "Hello, %s!" name)</div>
 
-(* compiles roughly to:
-   let buf = Buffer.create <estimated_size> in
-   Buffer.add_string buf "<div class=\"greeting\">";
-   JSX.escape buf ("Hello, " ^ name ^ "!");
-   Buffer.add_string buf "</div>";
-   JSX.unsafe (Buffer.contents buf)
-*)
+let html = JSX.render (greeting ~name:"A & B" ())
 ]}
+
+Here the generated writer appends [<div class="greeting">Hello, ], escapes
+[name] into the same buffer, then appends [!</div>]. It does not build an
+intermediate greeting string.
+
+For [JSX.format] children, the ppx recognizes literal formats containing
+[%s], [%d], [%i], [%c] and [%%]. It escapes literal text at compile time
+and writes decimal integers directly. Other formats use [Printf].
 
 {2 Coalesced static parts}
 
