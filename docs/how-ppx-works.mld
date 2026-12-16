@@ -82,6 +82,10 @@ Adjacent static strings are merged at compile time. For example, a closing tag f
 
 When all children are static but some attributes are dynamic, the ppx pre-computes the children HTML and only the attribute rendering happens at runtime.
 
+For a string attribute such as [title=(if selected then "A & B" else "C")],
+the ppx escapes both literals at compile time. The condition runs once when
+the element is built, even if you render the element more than once.
+
 {2 Optional attributes}
 
 When a component receives optional props, the ppx generates conditional attribute rendering while still pre-computing the static parts of the element.

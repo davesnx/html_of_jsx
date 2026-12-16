@@ -17,7 +17,7 @@
       __html_buf => {
         Stdlib.Buffer.add_string(__html_buf, "<div>");
         (
-          Stdlib.Printf.ksprintf(JSX.escape(__html_buf), "Price %f", __html_v1): unit
+          Stdlib.Printf.ksprintf(JSX.escape(__html_buf), "Price %f", __html_v1): Stdlib.Unit.t
         );
         Stdlib.Buffer.add_string(__html_buf, "</div>");
         ();
@@ -357,6 +357,30 @@
         | None => ()
         };
         Stdlib.Buffer.add_string(__html_buf, "><body></body></html>");
+        ();
+      },
+    );
+  };
+  let conditional_title = selected => {
+    let __html_v43 = selected ? " title=\"a&amp;b\"" : " title=\"&lt;c&gt;\"";
+    JSX.writer(
+      77,
+      __html_buf => {
+        Stdlib.Buffer.add_string(__html_buf, "<span");
+        Stdlib.Buffer.add_string(__html_buf, __html_v43);
+        Stdlib.Buffer.add_string(__html_buf, "></span>");
+        ();
+      },
+    );
+  };
+  let numbered = n => {
+    let __html_v44 = JSX.list(List.init(n, i => JSX.int(i)));
+    JSX.writer(
+      75,
+      __html_buf => {
+        Stdlib.Buffer.add_string(__html_buf, "<pre>");
+        JSX.write(__html_buf, __html_v44);
+        Stdlib.Buffer.add_string(__html_buf, "</pre>");
         ();
       },
     );

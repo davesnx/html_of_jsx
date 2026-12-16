@@ -112,6 +112,18 @@ let stdlib_bool_printf_shadowed =
     );
   });
 
+module Measurement = {
+  type unit =
+    | Seconds
+    | Minutes;
+  let label = n => <p> {JSX.format("%02d", n)} </p>;
+};
+
+let shadowed_unit =
+  test("shadowed_unit", () =>
+    assert_string(JSX.render(Measurement.label(4)), "<p>04</p>")
+  );
+
 let tests = (
   "Hygiene",
   [
@@ -123,5 +135,6 @@ let tests = (
     stdlib_float_shadowed,
     stdlib_buffer_shadowed,
     stdlib_bool_printf_shadowed,
+    shadowed_unit,
   ],
 );

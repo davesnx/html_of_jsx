@@ -304,11 +304,27 @@ let fresh_var ~loc () =
 
 open Render_plan
 
-let generate_dynamic_format_code ~loc ~buf_ident fmt args =
-  let callback = [%expr JSX.escape [%e buf_ident]] in
-  let base = [%expr Stdlib.Printf.ksprintf [%e callback] [%e fmt]] in
-  let call = match args with [] -> base | _ -> pexp_apply ~loc base args in
-  [%expr ([%e call] : unit)]
+let format_parts ~loc ~buf_ident fmt args =
+  let bindings, args =
+    List.map args ~f:(fun (label, arg) ->
+        let pat, ident = fresh_var ~loc () in
+        ((pat, arg), (label, ident))
+    )
+    |> List.split
+  in
+  let apply fn = match args with [] -> fn | _ -> pexp_apply ~loc fn args in
+  match fmt.pexp_desc with
+  | Pexp_constant (Pconst_string _) ->
+      let fn =
+        [%expr Stdlib.Printf.ksprintf (JSX.escape [%e buf_ident]) [%e fmt]]
+      in
+      (bindings, [ Code [%expr ([%e apply fn] : Stdlib.Unit.t)] ])
+  | _ ->
+      (* A caller-supplied format has JSX.element, not unit, as its result type. *)
+      let fn_pat, fn = fresh_var ~loc () in
+      let pat, ident = fresh_var ~loc () in
+      let format = [%expr JSX.format [%e fmt]] in
+      (((fn_pat, format) :: bindings) @ [ (pat, apply fn) ], [ Element ident ])
 
 let generate_part_code ~loc ~buf_ident part =
   match part with
@@ -335,20 +351,7 @@ let generate_part_code ~loc ~buf_ident part =
         ]
       )
   | Static_analysis.Dynamic_format (fmt, args) ->
-      let bindings, new_args =
-        List.fold_left args ~init:([], [])
-          ~f:(fun (bindings, new_args) (label, arg_expr) ->
-            let pat, ident = fresh_var ~loc () in
-            ((pat, arg_expr) :: bindings, (label, ident) :: new_args)
-        )
-      in
-      ( List.rev bindings,
-        [
-          Code
-            (generate_dynamic_format_code ~loc ~buf_ident fmt (List.rev new_args)
-            );
-        ]
-      )
+      format_parts ~loc ~buf_ident fmt args
   | Static_analysis.Dynamic_element expr ->
       let pat, ident = fresh_var ~loc () in
       ([ (pat, expr) ], [ Element ident ])
@@ -378,6 +381,8 @@ let attr_item_parts ~loc ~buf_ident (item : Static_analysis.attr_item) =
   match item with
   | Static_analysis.Static_item s ->
       literal s
+  | Static_analysis.Preescaped_item expr ->
+      code expr [%expr Stdlib.Buffer.add_string [%e buf_ident] [%e ident]]
   | Static_analysis.Dynamic_item (info, expr) when info.is_boolean ->
       let html_name_expr = estring ~loc (" " ^ info.html_name) in
       code expr

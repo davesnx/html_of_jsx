@@ -241,6 +241,43 @@ let render_escaped_string =
     (JSX.render (JSX.string "a < b & 'c'"))
     "a &lt; b &amp; &apos;c&apos;"
 
+let escape_long_strings =
+  test "escape_long_strings" @@ fun () ->
+  let prefix = String.make 128 'a' in
+  let buf = Buffer.create 256 in
+  let check text expected =
+    Buffer.clear buf;
+    Buffer.add_char buf ':';
+    JSX.escape buf text;
+    assert_string (Buffer.contents buf) (":" ^ expected);
+    assert_string (JSX.render (JSX.string text)) expected
+  in
+  for offset = 0 to 7 do
+    let before = prefix ^ String.make offset '\255' in
+    let after = String.make (7 - offset) '\000' in
+    for byte = 0 to 255 do
+      let c = Char.chr byte in
+      let escaped =
+        match c with
+        | '&' ->
+            "&amp;"
+        | '<' ->
+            "&lt;"
+        | '>' ->
+            "&gt;"
+        | '"' ->
+            "&quot;"
+        | '\'' ->
+            "&apos;"
+        | _ ->
+            String.make 1 c
+      in
+      check (before ^ String.make 1 c ^ after) (before ^ escaped ^ after)
+    done;
+    check (before ^ "&") (before ^ "&amp;");
+    check (before ^ "<&" ^ prefix ^ ">") (before ^ "&lt;&amp;" ^ prefix ^ "&gt;")
+  done
+
 let render_nested_writer =
   test "render_nested_writer" @@ fun () ->
   let inner = JSX.node "b" [] [ JSX.string "a & b" ] in
@@ -314,6 +351,7 @@ let tests =
       render_streaming_small_document_single_chunk;
       render_clean_string_no_copy;
       render_escaped_string;
+      escape_long_strings;
       render_nested_writer;
       render_after_writer_exception;
       render_int_child;

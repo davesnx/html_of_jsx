@@ -413,6 +413,16 @@ let static_attr_cases = [
     <a href="x" id="i" class_="c" />,
     Some({|<a href="x" id="i" class="c"></a>|}),
   ),
+  case(
+    "conditional string attributes",
+    <div title={b_true ? "a&b" : ""} class_={b_false ? "" : "<c>"} />,
+    Some({|<div title="a&amp;b" class="&lt;c&gt;"></div>|}),
+  ),
+  case(
+    "conditional string attribute with a dynamic branch",
+    <div title={b_false ? "a&b" : id} />,
+    Some({|<div title="x&quot;y"></div>|}),
+  ),
   case("attr named for", <label for_="x" />, None),
   case(
     "attr named as",

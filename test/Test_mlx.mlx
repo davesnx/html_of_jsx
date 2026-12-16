@@ -248,6 +248,58 @@ let format_evaluation_order () =
   assert_string (JSX.render page) expected;
   assert_string (trace ()) "id,s,c,i,end"
 
+let nonliteral_format_order () =
+  let calls = ref 0 in
+  let next () =
+    incr calls;
+    !calls
+  in
+  let show fmt = <p>(JSX.format fmt (next ()) (next ()))</p> in
+  let page = show "%d&%d" in
+  Alcotest.(check int) "eager arguments" 2 !calls;
+  assert_string (JSX.render page) "<p>1&amp;2</p>";
+  assert_string (JSX.render page) "<p>1&amp;2</p>";
+  Alcotest.(check int) "no replay" 2 !calls
+
+let conditional_string_attribute () =
+  let calls = ref 0 in
+  let choose () =
+    incr calls;
+    !calls = 1
+  in
+  let row i =
+    <li
+      title=( if choose () then
+                "a&b"
+              else
+                "<\""
+            )>
+      (JSX.int i)
+    </li>
+  in
+  let page = <ul>(List.map row [ 1; 2 ] |> JSX.list)</ul> in
+  Alcotest.(check int) "eager conditions" 2 !calls;
+  let expected =
+    {|<ul><li title="a&amp;b">1</li><li title="&lt;&quot;">2</li></ul>|}
+  in
+  assert_string (JSX.render page) expected;
+  assert_string (JSX.render page) expected;
+  Alcotest.(check int) "no replay" 2 !calls
+
+let local_write () =
+  let module JSX = struct
+    include JSX
+
+    let write out child =
+      Buffer.add_char out ':';
+      JSX.write out child
+  end in
+  let out = Buffer.create 16 in
+  let br = <br /> in
+  JSX.write out <br />;
+  JSX.write out br;
+  assert_string (Buffer.contents out) ":<br />:<br />"
+
 module Badge = struct
   let make ~label () = <span>(JSX.string label)</span>
 end
@@ -350,6 +402,9 @@ let tests =
       test "optional_and_dynamic_attrs" optional_and_dynamic_attrs;
       test "evaluation_order" evaluation_order;
       test "format_evaluation_order" format_evaluation_order;
+      test "nonliteral_format_order" nonliteral_format_order;
+      test "conditional_string_attribute" conditional_string_attribute;
+      test "local_write" local_write;
       test "component_inside_literal_element" component_inside_literal_element;
       test "fragment_with_list_tail" fragment_with_list_tail;
       test "fragment_empty" fragment_empty;

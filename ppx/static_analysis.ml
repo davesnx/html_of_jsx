@@ -333,8 +333,36 @@ let analyze_attribute ~tag_name (label, expr) : attr_analysis_result =
 
 type attr_item =
   | Static_item of string
+  | Preescaped_item of expression
   | Optional_item of attr_render_info * expression
   | Dynamic_item of attr_render_info * expression
+
+let dynamic_item info expr =
+  let fallback = Dynamic_item (info, expr) in
+  let select a b rebuild =
+    match (a.pexp_desc, b.pexp_desc, a.pexp_attributes, b.pexp_attributes) with
+    | ( Pexp_constant (Pconst_string (s, _, _)),
+        Pexp_constant (Pconst_string (t, _, _)),
+        [],
+        [] ) ->
+        let attr e value =
+          Ast_builder.Default.estring ~loc:e.pexp_loc
+            (render_static_attr_with_info info (Static_string value))
+        in
+        Preescaped_item { expr with pexp_desc = rebuild (attr a s) (attr b t) }
+    | _ ->
+        fallback
+  in
+  match (info.kind, expr.pexp_desc, expr.pexp_attributes) with
+  | Html_attributes.String, Pexp_ifthenelse (test, yes, Some no), [] ->
+      select yes no (fun a b -> Pexp_ifthenelse (test, a, Some b))
+  | Html_attributes.String, Pexp_match (test, [ left; right ]), [] ->
+      select left.pc_rhs right.pc_rhs (fun a b ->
+          Pexp_match
+            (test, [ { left with pc_rhs = a }; { right with pc_rhs = b } ])
+      )
+  | _ ->
+      fallback
 
 type attrs_analysis =
   | All_static of string
@@ -371,7 +399,7 @@ let analyze_attributes ~tag_name attrs =
         | Ok (Some (Optional_attr (info, expr))) ->
             loop (Optional_item (info, expr) :: items) rest
         | Ok (Some (Dynamic_attr (info, expr))) ->
-            loop (Dynamic_item (info, expr) :: items) rest
+            loop (dynamic_item info expr :: items) rest
       )
   in
   loop [] attrs
@@ -479,18 +507,15 @@ let analyze_child = function
               pexp_desc = Pexp_ident { txt = Ldot (Lident "JSX", "format"); _ };
               _;
             },
-            ( Nolabel,
-              ( {
-                  pexp_desc = Pexp_constant (Pconst_string (s, _, _));
-                  pexp_attributes = [];
-                  _;
-                } as fmt
-              )
-            )
-            :: args
-          ) ->
-          simple_format_parts s args
-          |> Option.value ~default:[ Dynamic_format (fmt, args) ]
+            (Nolabel, fmt) :: args
+          ) -> (
+          match (fmt.pexp_desc, fmt.pexp_attributes) with
+          | Pexp_constant (Pconst_string (s, _, _)), [] ->
+              simple_format_parts s args
+              |> Option.value ~default:[ Dynamic_format (fmt, args) ]
+          | _ ->
+              [ Dynamic_format (fmt, args) ]
+        )
       | _ ->
           [ analyze_expression expr ]
     )
