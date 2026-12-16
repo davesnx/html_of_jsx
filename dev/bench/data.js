@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795610463772,
+  "lastUpdate": 1797431589823,
   "repoUrl": "https://github.com/davesnx/html_of_jsx",
   "entries": {
     "html_of_jsx Benchmarks": [
@@ -5785,6 +5785,110 @@ window.BENCHMARK_DATA = {
           {
             "name": "escape (dirty)",
             "value": 6621180.17,
+            "unit": "ops/sec"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "dsnxmoreno@gmail.com",
+            "name": "David Sancho",
+            "username": "davesnx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a0bcc19880f33f9f35524421018ed1f0da9bfbd6",
+          "message": "Reuse render buffers and merge JSX writes in the PPX (#72)\n\nReuse a bounded render buffer, estimate capacity for repeated large renders, and scan clean text in native OCaml. Coalesce generated writes and pre-escape literal alternatives while preserving eager evaluation and explicit collection and writer calls.",
+          "timestamp": "2026-12-16T15:22:32+01:00",
+          "tree_id": "b6cf16eca85c7dde65bdc21d318b4cd9c434929b",
+          "url": "https://github.com/davesnx/html_of_jsx/commit/a0bcc19880f33f9f35524421018ed1f0da9bfbd6"
+        },
+        "date": 1797431589058,
+        "tool": "customBiggerIsBetter",
+        "benches": [
+          {
+            "name": "Trivial (static)",
+            "value": 603643676.78,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Formatted text",
+            "value": 12051021.16,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Dashboard",
+            "value": 111212.32,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Blog (50 comments)",
+            "value": 27810.04,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Table (100 rows)",
+            "value": 11001.4,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Table (100 rows, prebuilt writer)",
+            "value": 19445.32,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "E-commerce",
+            "value": 9628.59,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Form",
+            "value": 110576.71,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Deep tree (50)",
+            "value": 29155.89,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Wide tree (100)",
+            "value": 11464.95,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Shallow tree",
+            "value": 209371.4,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Props heavy",
+            "value": 9880.33,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "escape (clean)",
+            "value": 28757335.32,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "escape (dirty)",
+            "value": 6833699.92,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "escape (4 KiB clean, reused buffer)",
+            "value": 650305.25,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "escape (4 KiB then &, reused buffer)",
+            "value": 646872.9,
             "unit": "ops/sec"
           }
         ]
