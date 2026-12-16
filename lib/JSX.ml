@@ -123,7 +123,7 @@ let rec skip_clean_words s limit i =
       i
 
 let[@inline always] clean_prefix s length =
-  if length >= 32 && Sys.backend_type = Sys.Native then
+  if length >= 8 && Sys.backend_type = Sys.Native then
     skip_clean_words s (length - 8) 0
   else
     0
@@ -303,10 +303,57 @@ let finish_render size out =
   );
   html
 
-let render_buffered size element =
-  let out = take_buffer size in
+(* Unrelated pages can share a hint. Require two similar large results before
+   preallocating, and keep only their sizes, independently of buffer checkout. *)
+type size_estimate = { hint : int; peak : int; confirmed : bool; missed : bool }
+
+let last_size : size_estimate option Atomic.t = Atomic.make None
+let max_estimate = 8 * 1024 * 1024
+
+let update_estimate previous hint length =
+  let next =
+    if length <= max_cached_output then
+      match previous with
+      | Some e when e.hint <> hint && not e.missed ->
+          Some { e with missed = true }
+      | _ ->
+          None
+    else if length > max_estimate then
+      None
+    else
+      match previous with
+      | Some e when e.hint = hint && abs (length - e.peak) <= e.peak / 4 ->
+          if e.confirmed && (not e.missed) && length <= e.peak then
+            previous
+          else
+            Some
+              {
+                hint;
+                peak = max length e.peak;
+                confirmed = true;
+                missed = false;
+              }
+      | _ ->
+          Some { hint; peak = length; confirmed = false; missed = false }
+  in
+  if next != previous then
+    ignore (Atomic.compare_and_set last_size previous next)
+
+let render_buffered hint element =
+  let previous = Atomic.get last_size in
+  let capacity =
+    match previous with
+    | Some e when e.confirmed && e.hint = hint ->
+        min max_estimate (e.peak + (e.peak / 32))
+    | _ ->
+        hint
+  in
+  let out = take_buffer capacity in
   write out element;
-  finish_render size out
+  let html = finish_render capacity out in
+  if hint <= max_cached_output then
+    update_estimate previous hint (String.length html);
+  html
 
 let render element =
   match element with

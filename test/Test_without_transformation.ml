@@ -252,6 +252,15 @@ let escape_long_strings =
     assert_string (Buffer.contents buf) (":" ^ expected);
     assert_string (JSX.render (JSX.string text)) expected
   in
+  for length = 7 to 31 do
+    let clean = String.make length 'a' in
+    check clean clean;
+    for offset = 0 to length - 1 do
+      let before = String.make offset '\255' in
+      let after = String.make (length - offset - 1) '\000' in
+      check (before ^ "&" ^ after) (before ^ "&amp;" ^ after)
+    done
+  done;
   for offset = 0 to 7 do
     let before = prefix ^ String.make offset '\255' in
     let after = String.make (7 - offset) '\000' in
@@ -305,6 +314,37 @@ let render_after_writer_exception =
   );
   assert_string (JSX.render (JSX.node "br" [] [])) "<br />"
 
+let render_repeated_large_writer =
+  test "render_repeated_large_writer" @@ fun () ->
+  let check_allocated page expected =
+    let before = Gc.allocated_bytes () in
+    let result = JSX.render page in
+    let allocated = Gc.allocated_bytes () -. before in
+    assert_string result expected;
+    allocated
+  in
+  let chunk = String.make 4096 'a' in
+  let page =
+    JSX.writer 128 (fun buf ->
+        for _ = 1 to 128 do
+          Buffer.add_string buf chunk
+        done
+    )
+  in
+  let expected = String.make (128 * String.length chunk) 'a' in
+  let length = float_of_int (String.length expected) in
+  assert_string (JSX.render page) expected;
+  let second = check_allocated page expected in
+  let allocated = check_allocated page expected in
+  if allocated >= second then Alcotest.fail "expected less buffer growth";
+  if allocated < 2. *. length || allocated > 2.5 *. length then
+    Alcotest.failf "expected a fresh buffer and output, allocated %.0f bytes"
+      allocated;
+  let small = JSX.writer 128 (fun buf -> Buffer.add_string buf "small") in
+  assert_string (JSX.render small) "small";
+  if check_allocated small "small" >= length then
+    Alcotest.fail "stale large size estimate"
+
 let render_int_child =
   test "render_int_child" @@ fun () ->
   let check n =
@@ -354,6 +394,7 @@ let tests =
       escape_long_strings;
       render_nested_writer;
       render_after_writer_exception;
+      render_repeated_large_writer;
       render_int_child;
       render_int_attribute;
     ]
