@@ -241,6 +241,110 @@ let render_escaped_string =
     (JSX.render (JSX.string "a < b & 'c'"))
     "a &lt; b &amp; &apos;c&apos;"
 
+let escape_long_strings =
+  test "escape_long_strings" @@ fun () ->
+  let prefix = String.make 128 'a' in
+  let buf = Buffer.create 256 in
+  let check text expected =
+    Buffer.clear buf;
+    Buffer.add_char buf ':';
+    JSX.escape buf text;
+    assert_string (Buffer.contents buf) (":" ^ expected);
+    assert_string (JSX.render (JSX.string text)) expected
+  in
+  for length = 7 to 31 do
+    let clean = String.make length 'a' in
+    check clean clean;
+    for offset = 0 to length - 1 do
+      let before = String.make offset '\255' in
+      let after = String.make (length - offset - 1) '\000' in
+      check (before ^ "&" ^ after) (before ^ "&amp;" ^ after)
+    done
+  done;
+  for offset = 0 to 7 do
+    let before = prefix ^ String.make offset '\255' in
+    let after = String.make (7 - offset) '\000' in
+    for byte = 0 to 255 do
+      let c = Char.chr byte in
+      let escaped =
+        match c with
+        | '&' ->
+            "&amp;"
+        | '<' ->
+            "&lt;"
+        | '>' ->
+            "&gt;"
+        | '"' ->
+            "&quot;"
+        | '\'' ->
+            "&apos;"
+        | _ ->
+            String.make 1 c
+      in
+      check (before ^ String.make 1 c ^ after) (before ^ escaped ^ after)
+    done;
+    check (before ^ "&") (before ^ "&amp;");
+    check (before ^ "<&" ^ prefix ^ ">") (before ^ "&lt;&amp;" ^ prefix ^ "&gt;")
+  done
+
+let render_nested_writer =
+  test "render_nested_writer" @@ fun () ->
+  let inner = JSX.node "b" [] [ JSX.string "a & b" ] in
+  let outer =
+    JSX.writer 1 (fun buf ->
+        Buffer.add_string buf "before";
+        Buffer.add_string buf (JSX.render inner);
+        Buffer.add_string buf "after"
+    )
+  in
+  let first = JSX.render outer in
+  assert_string (JSX.render inner) "<b>a &amp; b</b>";
+  assert_string first "before<b>a &amp; b</b>after"
+
+let render_after_writer_exception =
+  test "render_after_writer_exception" @@ fun () ->
+  let broken =
+    JSX.writer 1 (fun buf ->
+        Buffer.add_string buf "partial";
+        raise Exit
+    )
+  in
+  Alcotest.check_raises "writer exception" Exit (fun () ->
+      ignore (JSX.render broken)
+  );
+  assert_string (JSX.render (JSX.node "br" [] [])) "<br />"
+
+let render_repeated_large_writer =
+  test "render_repeated_large_writer" @@ fun () ->
+  let check_allocated page expected =
+    let before = Gc.allocated_bytes () in
+    let result = JSX.render page in
+    let allocated = Gc.allocated_bytes () -. before in
+    assert_string result expected;
+    allocated
+  in
+  let chunk = String.make 4096 'a' in
+  let page =
+    JSX.writer 128 (fun buf ->
+        for _ = 1 to 128 do
+          Buffer.add_string buf chunk
+        done
+    )
+  in
+  let expected = String.make (128 * String.length chunk) 'a' in
+  let length = float_of_int (String.length expected) in
+  assert_string (JSX.render page) expected;
+  let second = check_allocated page expected in
+  let allocated = check_allocated page expected in
+  if allocated >= second then Alcotest.fail "expected less buffer growth";
+  if allocated < 2. *. length || allocated > 2.5 *. length then
+    Alcotest.failf "expected a fresh buffer and output, allocated %.0f bytes"
+      allocated;
+  let small = JSX.writer 128 (fun buf -> Buffer.add_string buf "small") in
+  assert_string (JSX.render small) "small";
+  if check_allocated small "small" >= length then
+    Alcotest.fail "stale large size estimate"
+
 let render_int_child =
   test "render_int_child" @@ fun () ->
   let check n =
@@ -287,6 +391,10 @@ let tests =
       render_streaming_small_document_single_chunk;
       render_clean_string_no_copy;
       render_escaped_string;
+      escape_long_strings;
+      render_nested_writer;
+      render_after_writer_exception;
+      render_repeated_large_writer;
       render_int_child;
       render_int_attribute;
     ]

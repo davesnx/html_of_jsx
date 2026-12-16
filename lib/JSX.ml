@@ -100,19 +100,47 @@ and escape_entity buf s length run_start i entity =
   Buffer.add_string buf entity;
   escape_loop buf s length (i + 1) (i + 1)
 
-let escape buf s = escape_loop buf s (String.length s) 0 0
+(* XOR turns matching bytes into zeros. Subtracting one sets their high
+   bits; mask out bytes that already had a high bit. Borrows can flag an
+   adjacent byte too, so only use the result to skip entire clean words. *)
+let[@inline always] matching_bytes word c =
+  let ones = 0x0101010101010101L in
+  let repeated = Int64.mul (Int64.of_int (Char.code c)) ones in
+  Int64.sub (Int64.logxor word repeated) ones
 
-(* [true] when [escape] would write [s] unchanged *)
-let rec is_clean_string_from s length i =
-  i = length
-  ||
-  match String.unsafe_get s i with
-  | '&' | '<' | '>' | '\'' | '"' ->
-      false
-  | _ ->
-      is_clean_string_from s length (i + 1)
+let rec skip_clean_words s limit i =
+  if i > limit then
+    i
+  else
+    let open Int64 in
+    let word = String.get_int64_ne s i in
+    let quotes = logor (matching_bytes word '"') (matching_bytes word '\'') in
+    let angles = logor (matching_bytes word '<') (matching_bytes word '>') in
+    let special = logor (logor quotes angles) (matching_bytes word '&') in
+    if logand special (logand (lognot word) 0x8080808080808080L) = 0L then
+      skip_clean_words s limit (i + 8)
+    else
+      i
 
-let is_clean_string s = is_clean_string_from s (String.length s) 0
+let[@inline always] clean_prefix s length =
+  if length >= 8 && Sys.backend_type = Sys.Native then
+    skip_clean_words s (length - 8) 0
+  else
+    0
+
+let escape buf s =
+  let length = String.length s in
+  escape_loop buf s length 0 (clean_prefix s length)
+
+let rec first_escape s length i =
+  if i = length then
+    i
+  else
+    match String.unsafe_get s i with
+    | '&' | '<' | '>' | '\'' | '"' ->
+        i
+    | _ ->
+        first_escape s length (i + 1)
 
 let rec write_int_digits buf n =
   if n <= -10 then (
@@ -204,84 +232,155 @@ let fragment ~(children : element) () = children
 let node tag attributes children = Node { tag; attributes; children }
 let writer size write = Writer { size; write }
 
-let write out element =
-  let rec write_list = function
-    | [] ->
-        ()
-    | x :: xs ->
-        write x;
-        write_list xs
-  and write_attributes = function
-    | [] ->
-        ()
-    | attr :: rest ->
-        write_attribute out attr;
-        write_attributes rest
-  and write element =
-    match element with
-    | Null ->
-        ()
-    | Writer w ->
-        w.write out
-    | List list ->
-        write_list list
-    | Node { tag; attributes; _ } when is_self_closing_tag tag ->
-        Buffer.add_char out '<';
-        Buffer.add_string out tag;
-        write_attributes attributes;
-        Buffer.add_string out " />"
-    | Node { tag; attributes; children } ->
-        if tag = "html" then Buffer.add_string out "<!DOCTYPE html>";
-        Buffer.add_char out '<';
-        Buffer.add_string out tag;
-        write_attributes attributes;
-        Buffer.add_char out '>';
-        write_list children;
-        Buffer.add_string out "</";
-        Buffer.add_string out tag;
-        Buffer.add_char out '>'
-    | String text ->
-        escape out text
-    | Unsafe text ->
-        Buffer.add_string out text
-    | Int i ->
-        write_int out i
-    | Float f ->
-        Buffer.add_string out (Float.to_string f)
-    | Array arr ->
-        for i = 0 to Array.length arr - 1 do
-          write (Array.unsafe_get arr i)
-        done
+let rec write_attributes out = function
+  | [] ->
+      ()
+  | attr :: rest ->
+      write_attribute out attr;
+      write_attributes out rest
+
+let rec write_list out = function
+  | [] ->
+      ()
+  | x :: xs ->
+      write out x;
+      write_list out xs
+
+and write out = function
+  | Null ->
+      ()
+  | Writer w ->
+      w.write out
+  | List list ->
+      write_list out list
+  | Node { tag; attributes; _ } when is_self_closing_tag tag ->
+      Buffer.add_char out '<';
+      Buffer.add_string out tag;
+      write_attributes out attributes;
+      Buffer.add_string out " />"
+  | Node { tag; attributes; children } ->
+      if tag = "html" then Buffer.add_string out "<!DOCTYPE html>";
+      Buffer.add_char out '<';
+      Buffer.add_string out tag;
+      write_attributes out attributes;
+      Buffer.add_char out '>';
+      write_list out children;
+      Buffer.add_string out "</";
+      Buffer.add_string out tag;
+      Buffer.add_char out '>'
+  | String text ->
+      escape out text
+  | Unsafe text ->
+      Buffer.add_string out text
+  | Int i ->
+      write_int out i
+  | Float f ->
+      Buffer.add_string out (Float.to_string f)
+  | Array arr ->
+      for i = 0 to Array.length arr - 1 do
+        write out (Array.unsafe_get arr i)
+      done
+
+(* Writers may render recursively or concurrently. Only a completed render
+   can return its buffer to the slot. *)
+let spare_buffer = Atomic.make None
+let max_cached_output = 256 * 1024
+
+let take_buffer size =
+  let cached =
+    if size <= max_cached_output then
+      Atomic.exchange spare_buffer None
+    else
+      None
   in
-  write element
+  match cached with Some out -> out | None -> Buffer.create size
+
+let finish_render size out =
+  let html = Buffer.contents out in
+  if size <= max_cached_output && String.length html <= max_cached_output then (
+    Buffer.clear out;
+    Atomic.set spare_buffer (Some out)
+  );
+  html
+
+(* Unrelated pages can share a hint. Require two similar large results before
+   preallocating, and keep only their sizes, independently of buffer checkout. *)
+type size_estimate = { hint : int; peak : int; confirmed : bool; missed : bool }
+
+let last_size : size_estimate option Atomic.t = Atomic.make None
+let max_estimate = 8 * 1024 * 1024
+
+let update_estimate previous hint length =
+  let next =
+    if length <= max_cached_output then
+      match previous with
+      | Some e when e.hint <> hint && not e.missed ->
+          Some { e with missed = true }
+      | _ ->
+          None
+    else if length > max_estimate then
+      None
+    else
+      match previous with
+      | Some e when e.hint = hint && abs (length - e.peak) <= e.peak / 4 ->
+          if e.confirmed && (not e.missed) && length <= e.peak then
+            previous
+          else
+            Some
+              {
+                hint;
+                peak = max length e.peak;
+                confirmed = true;
+                missed = false;
+              }
+      | _ ->
+          Some { hint; peak = length; confirmed = false; missed = false }
+  in
+  if next != previous then
+    ignore (Atomic.compare_and_set last_size previous next)
+
+let render_buffered hint element =
+  let previous = Atomic.get last_size in
+  let capacity =
+    match previous with
+    | Some e when e.confirmed && e.hint = hint ->
+        min max_estimate (e.peak + (e.peak / 32))
+    | _ ->
+        hint
+  in
+  let out = take_buffer capacity in
+  write out element;
+  let html = finish_render capacity out in
+  if hint <= max_cached_output then
+    update_estimate previous hint (String.length html);
+  html
 
 let render element =
   match element with
   | Null ->
       ""
   | Writer w ->
-      let out = Buffer.create w.size in
-      w.write out;
-      Buffer.contents out
+      render_buffered w.size element
   | Unsafe out ->
       (* The ppx compiles most elements down to [Unsafe html], render is a
          no-op in that case: return the string without copying. *)
       out
-  | String text when is_clean_string text ->
-      (* Nothing to escape: return the string without copying. *)
-      text
   | String text ->
-      let out = Buffer.create (String.length text + 16) in
-      escape out text;
-      Buffer.contents out
+      let length = String.length text in
+      let i = first_escape text length (clean_prefix text length) in
+      if i = length then
+        text
+      else
+        let size = length + 16 in
+        let out = take_buffer size in
+        escape_loop out text length 0 i;
+        finish_render size out
   | Int i ->
       Int.to_string i
   | Float f ->
       Float.to_string f
   | element ->
-      let out = Buffer.create 256 in
-      write out element;
-      Buffer.contents out
+      render_buffered 256 element
 
 let render_to_channel (chan : out_channel) element =
   let out = Buffer.create 256 in

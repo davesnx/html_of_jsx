@@ -16,7 +16,9 @@
       75,
       __html_buf => {
         Stdlib.Buffer.add_string(__html_buf, "<div>");
-        Stdlib.Printf.ksprintf(JSX.escape(__html_buf), "Price %f", __html_v1);
+        (
+          Stdlib.Printf.ksprintf(JSX.escape(__html_buf), "Price %f", __html_v1): Stdlib.Unit.t
+        );
         Stdlib.Buffer.add_string(__html_buf, "</div>");
         ();
       },
@@ -92,19 +94,17 @@
   };
   let dynamic_formatted_child = (name, initial, count) => {
     let __html_v13 = name;
-    let __html_v14 = initial;
+    let __html_v14 = Stdlib.String.make(1, initial);
     let __html_v15 = count;
     JSX.writer(
-      75,
+      211,
       __html_buf => {
-        Stdlib.Buffer.add_string(__html_buf, "<div>");
-        Stdlib.Printf.ksprintf(
-          JSX.escape(__html_buf),
-          "Hello %s %c %i",
-          __html_v13,
-          __html_v14,
-          __html_v15,
-        );
+        Stdlib.Buffer.add_string(__html_buf, "<div>Hello ");
+        JSX.escape(__html_buf, __html_v13);
+        Stdlib.Buffer.add_string(__html_buf, " ");
+        JSX.escape(__html_buf, __html_v14);
+        Stdlib.Buffer.add_string(__html_buf, " ");
+        JSX.write_int(__html_buf, __html_v15);
         Stdlib.Buffer.add_string(__html_buf, "</div>");
         ();
       },
@@ -113,7 +113,7 @@
   let dynamic_attr = className => {
     let __html_v16 = className;
     JSX.writer(
-      75,
+      84,
       __html_buf => {
         Stdlib.Buffer.add_string(__html_buf, "<div class=\"");
         JSX.escape(__html_buf, __html_v16);
@@ -126,7 +126,7 @@
     let __html_v17 = className;
     let __html_v18 = name;
     JSX.writer(
-      139,
+      148,
       __html_buf => {
         Stdlib.Buffer.add_string(__html_buf, "<div class=\"");
         JSX.escape(__html_buf, __html_v17);
@@ -142,17 +142,14 @@
     let __html_v20 = name;
     let __html_v21 = count;
     JSX.writer(
-      139,
+      219,
       __html_buf => {
         Stdlib.Buffer.add_string(__html_buf, "<div class=\"");
         JSX.escape(__html_buf, __html_v19);
-        Stdlib.Buffer.add_string(__html_buf, "\">");
-        Stdlib.Printf.ksprintf(
-          JSX.escape(__html_buf),
-          "Hello %s %i",
-          __html_v20,
-          __html_v21,
-        );
+        Stdlib.Buffer.add_string(__html_buf, "\">Hello ");
+        JSX.escape(__html_buf, __html_v20);
+        Stdlib.Buffer.add_string(__html_buf, " ");
+        JSX.write_int(__html_buf, __html_v21);
         Stdlib.Buffer.add_string(__html_buf, "</div>");
         ();
       },
@@ -162,7 +159,7 @@
     let __html_v22 = className;
     let __html_v23 = child;
     JSX.writer(
-      139,
+      148,
       __html_buf => {
         Stdlib.Buffer.add_string(__html_buf, "<div class=\"");
         JSX.escape(__html_buf, __html_v22);
@@ -194,7 +191,7 @@
     let __html_v26 = tabindex;
     let __html_v27 = name;
     JSX.writer(
-      139,
+      151,
       __html_buf => {
         Stdlib.Buffer.add_string(__html_buf, "<div tabindex=\"");
         JSX.write_int(__html_buf, __html_v26);
@@ -210,7 +207,7 @@
     let __html_v29 = count;
     let __html_v30 = price;
     JSX.writer(
-      203,
+      212,
       __html_buf => {
         Stdlib.Buffer.add_string(__html_buf, "<div class=\"");
         JSX.escape(__html_buf, __html_v28);
@@ -229,7 +226,7 @@
     let __html_v31 = id;
     let __html_v32 = cls;
     JSX.writer(
-      139,
+      148,
       __html_buf => {
         Stdlib.Buffer.add_string(__html_buf, "<div");
         switch (__html_v31) {
@@ -327,14 +324,9 @@
     JSX.writer(
       105,
       __html_buf => {
-        Stdlib.Buffer.add_string(__html_buf, "<!DOCTYPE html><html>");
-        {
-          Stdlib.Buffer.add_string(__html_buf, "<body>");
-          JSX.escape(__html_buf, __html_v40);
-          Stdlib.Buffer.add_string(__html_buf, "</body>");
-          ();
-        };
-        Stdlib.Buffer.add_string(__html_buf, "</html>");
+        Stdlib.Buffer.add_string(__html_buf, "<!DOCTYPE html><html><body>");
+        JSX.escape(__html_buf, __html_v40);
+        Stdlib.Buffer.add_string(__html_buf, "</body></html>");
         ();
       },
     );
@@ -342,7 +334,7 @@
   let html_dynamic_attr = lang => {
     let __html_v41 = lang;
     JSX.writer(
-      90,
+      113,
       __html_buf => {
         Stdlib.Buffer.add_string(__html_buf, "<!DOCTYPE html><html lang=\"");
         JSX.escape(__html_buf, __html_v41);
@@ -354,7 +346,7 @@
   let html_optional_attr = (~lang=?, ()) => {
     let __html_v42 = lang;
     JSX.writer(
-      90,
+      105,
       __html_buf => {
         Stdlib.Buffer.add_string(__html_buf, "<!DOCTYPE html><html");
         switch (__html_v42) {
@@ -365,6 +357,30 @@
         | None => ()
         };
         Stdlib.Buffer.add_string(__html_buf, "><body></body></html>");
+        ();
+      },
+    );
+  };
+  let conditional_title = selected => {
+    let __html_v43 = selected ? " title=\"a&amp;b\"" : " title=\"&lt;c&gt;\"";
+    JSX.writer(
+      77,
+      __html_buf => {
+        Stdlib.Buffer.add_string(__html_buf, "<span");
+        Stdlib.Buffer.add_string(__html_buf, __html_v43);
+        Stdlib.Buffer.add_string(__html_buf, "></span>");
+        ();
+      },
+    );
+  };
+  let numbered = n => {
+    let __html_v44 = JSX.list(List.init(n, i => JSX.int(i)));
+    JSX.writer(
+      75,
+      __html_buf => {
+        Stdlib.Buffer.add_string(__html_buf, "<pre>");
+        JSX.write(__html_buf, __html_v44);
+        Stdlib.Buffer.add_string(__html_buf, "</pre>");
         ();
       },
     );

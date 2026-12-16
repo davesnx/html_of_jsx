@@ -4,7 +4,7 @@
   let lower_inline_styles = {
     let __html_v1 = Style.make(~backgroundColor="gainsboro", ());
     JSX.writer(
-      75,
+      84,
       __html_buf => {
         Stdlib.Buffer.add_string(__html_buf, "<div style=\"");
         JSX.escape(__html_buf, __html_v1);
@@ -82,21 +82,16 @@
            let __html_v7 = e.path;
            let __html_v9 = e.title |> s;
            JSX.writer(
-             166,
+             174,
              __html_buf => {
-               Stdlib.Buffer.add_string(__html_buf, "<li>");
-               {
-                 Stdlib.Buffer.add_string(__html_buf, "<a href=\"");
-                 JSX.escape(__html_buf, __html_v7);
-                 Stdlib.Buffer.add_string(
-                   __html_buf,
-                   "\" onclick=\"console.log\">",
-                 );
-                 JSX.write(__html_buf, __html_v9);
-                 Stdlib.Buffer.add_string(__html_buf, "</a>");
-                 ();
-               };
-               Stdlib.Buffer.add_string(__html_buf, "</li>");
+               Stdlib.Buffer.add_string(__html_buf, "<li><a href=\"");
+               JSX.escape(__html_buf, __html_v7);
+               Stdlib.Buffer.add_string(
+                 __html_buf,
+                 "\" onclick=\"console.log\">",
+               );
+               JSX.write(__html_buf, __html_v9);
+               Stdlib.Buffer.add_string(__html_buf, "</a></li>");
                ();
              },
            );
@@ -105,30 +100,14 @@
     JSX.writer(
       245,
       __html_buf => {
-        Stdlib.Buffer.add_string(__html_buf, "<div class=\"flex-container\">");
-        {
-          Stdlib.Buffer.add_string(__html_buf, "<div class=\"sidebar\">");
-          {
-            Stdlib.Buffer.add_string(__html_buf, "<h2 class=\"title\">");
-            JSX.write(__html_buf, __html_v6);
-            Stdlib.Buffer.add_string(__html_buf, "</h2>");
-            ();
-          };
-          {
-            Stdlib.Buffer.add_string(__html_buf, "<nav class=\"menu\">");
-            {
-              Stdlib.Buffer.add_string(__html_buf, "<ul>");
-              JSX.write(__html_buf, __html_v10);
-              Stdlib.Buffer.add_string(__html_buf, "</ul>");
-              ();
-            };
-            Stdlib.Buffer.add_string(__html_buf, "</nav>");
-            ();
-          };
-          Stdlib.Buffer.add_string(__html_buf, "</div>");
-          ();
-        };
-        Stdlib.Buffer.add_string(__html_buf, "</div>");
+        Stdlib.Buffer.add_string(
+          __html_buf,
+          "<div class=\"flex-container\"><div class=\"sidebar\"><h2 class=\"title\">",
+        );
+        JSX.write(__html_buf, __html_v6);
+        Stdlib.Buffer.add_string(__html_buf, "</h2><nav class=\"menu\"><ul>");
+        JSX.write(__html_buf, __html_v10);
+        Stdlib.Buffer.add_string(__html_buf, "</ul></nav></div></div>");
         ();
       },
     );

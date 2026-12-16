@@ -7,14 +7,7 @@ type static_part =
   | Dynamic_float of expression
   | Dynamic_format of expression * (arg_label * expression) list
   | Dynamic_element of expression
-
-let rec coalesce_static_parts = function
-  | Static_str a :: Static_str b :: rest ->
-      coalesce_static_parts (Static_str (a ^ b) :: rest)
-  | x :: rest ->
-      x :: coalesce_static_parts rest
-  | [] ->
-      []
+  | Splice of Render_plan.t
 
 let escape_html s =
   let len = String.length s in
@@ -131,120 +124,54 @@ let extract_jsx_float_arg expr =
   | _ ->
       None
 
-let extract_jsx_format_call expr =
-  match expr.pexp_desc with
-  | Pexp_apply
-      ( { pexp_desc = Pexp_ident { txt = Ldot (Lident "JSX", "format"); _ }; _ },
-        (Nolabel, fmt) :: args
-      ) ->
-      Some (fmt, args)
-  | _ ->
-      None
-
-let rec extract_literal_char expr =
-  match expr.pexp_desc with
-  | Pexp_constant (Pconst_char c) ->
-      Some c
-  | Pexp_constraint (inner, _) ->
-      extract_literal_char inner
-  | _ ->
-      None
-
-type literal_format_arg =
-  | Literal_format_string of string
-  | Literal_format_char of char
-  | Literal_format_int of int
-
-let extract_literal_format_arg = function
-  | Nolabel, expr -> (
-      match extract_literal_string expr with
-      | Some s ->
-          Some (Literal_format_string s)
-      | None -> (
-          match extract_literal_char expr with
-          | Some c ->
-              Some (Literal_format_char c)
-          | None ->
-              extract_literal_int expr
-              |> Option.map (fun i -> Literal_format_int i)
-        )
+let format_arg conversion arg =
+  match (conversion, arg.pexp_desc, arg.pexp_attributes) with
+  | 's', Pexp_constant (Pconst_string (s, _, _)), [] ->
+      Static_str (escape_html s)
+  | 'c', Pexp_constant (Pconst_char c), [] ->
+      Static_str (escape_html (String.make 1 c))
+  | ('d' | 'i'), Pexp_constant (Pconst_integer (s, None)), [] -> (
+      match int_of_string_opt s with
+      | Some n ->
+          Static_str (string_of_int n)
+      | None ->
+          Dynamic_int arg
     )
-  | _ ->
-      None
+  | 's', _, _ ->
+      Dynamic_string arg
+  | 'c', _, _ ->
+      let loc = arg.pexp_loc in
+      Dynamic_string [%expr Stdlib.String.make 1 [%e arg]]
+  | _, _, _ ->
+      Dynamic_int arg
 
-let render_literal_format fmt args =
+let simple_format_parts fmt args =
   let len = String.length fmt in
   let buf = Buffer.create len in
-  let rec loop i remaining_args =
-    if i >= len then
-      match remaining_args with [] -> Some (Buffer.contents buf) | _ -> None
-    else if String.unsafe_get fmt i = '%' then
-      if i + 1 >= len then
-        None
-      else
-        match String.unsafe_get fmt (i + 1) with
-        | '%' ->
-            Buffer.add_char buf '%';
-            loop (i + 2) remaining_args
-        | 's' -> (
-            match remaining_args with
-            | arg :: rest -> (
-                match extract_literal_format_arg arg with
-                | Some (Literal_format_string s) ->
-                    Buffer.add_string buf s;
-                    loop (i + 2) rest
-                | _ ->
-                    None
-              )
-            | [] ->
-                None
-          )
-        | 'c' -> (
-            match remaining_args with
-            | arg :: rest -> (
-                match extract_literal_format_arg arg with
-                | Some (Literal_format_char c) ->
-                    Buffer.add_char buf c;
-                    loop (i + 2) rest
-                | _ ->
-                    None
-              )
-            | [] ->
-                None
-          )
-        | 'd' | 'i' -> (
-            match remaining_args with
-            | arg :: rest -> (
-                match extract_literal_format_arg arg with
-                | Some (Literal_format_int value) ->
-                    Buffer.add_string buf (string_of_int value);
-                    loop (i + 2) rest
-                | _ ->
-                    None
-              )
-            | [] ->
-                None
-          )
-        | _ ->
-            None
-    else
-      let c = String.unsafe_get fmt i in
-      Buffer.add_char buf c;
-      loop (i + 1) remaining_args
+  let flush parts =
+    let text = Buffer.contents buf in
+    Buffer.clear buf;
+    Static_str (escape_html text) :: parts
   in
-  loop 0 args
-
-let extract_jsx_format_literal expr =
-  match extract_jsx_format_call expr with
-  | Some (fmt_expr, args) -> (
-      match extract_literal_string fmt_expr with
-      | Some fmt ->
-          render_literal_format fmt args |> Option.map escape_html
-      | None ->
-          None
-    )
-  | None ->
+  let rec loop i args parts =
+    if i >= len then
+      match args with [] -> Some (List.rev (flush parts)) | _ -> None
+    else if fmt.[i] <> '%' then (
+      Buffer.add_char buf fmt.[i];
+      loop (i + 1) args parts
+    ) else if i + 1 >= len then
       None
+    else
+      match (fmt.[i + 1], args) with
+      | '%', _ ->
+          Buffer.add_char buf '%';
+          loop (i + 2) args parts
+      | (('s' | 'c' | 'd' | 'i') as conversion), (Nolabel, arg) :: rest ->
+          loop (i + 2) rest (format_arg conversion arg :: flush parts)
+      | _ ->
+          None
+  in
+  loop 0 args []
 
 let extract_jsx_text_literal expr =
   match extract_jsx_string_arg expr with
@@ -406,8 +333,36 @@ let analyze_attribute ~tag_name (label, expr) : attr_analysis_result =
 
 type attr_item =
   | Static_item of string
+  | Preescaped_item of expression
   | Optional_item of attr_render_info * expression
   | Dynamic_item of attr_render_info * expression
+
+let dynamic_item info expr =
+  let fallback = Dynamic_item (info, expr) in
+  let select a b rebuild =
+    match (a.pexp_desc, b.pexp_desc, a.pexp_attributes, b.pexp_attributes) with
+    | ( Pexp_constant (Pconst_string (s, _, _)),
+        Pexp_constant (Pconst_string (t, _, _)),
+        [],
+        [] ) ->
+        let attr e value =
+          Ast_builder.Default.estring ~loc:e.pexp_loc
+            (render_static_attr_with_info info (Static_string value))
+        in
+        Preescaped_item { expr with pexp_desc = rebuild (attr a s) (attr b t) }
+    | _ ->
+        fallback
+  in
+  match (info.kind, expr.pexp_desc, expr.pexp_attributes) with
+  | Html_attributes.String, Pexp_ifthenelse (test, yes, Some no), [] ->
+      select yes no (fun a b -> Pexp_ifthenelse (test, a, Some b))
+  | Html_attributes.String, Pexp_match (test, [ left; right ]), [] ->
+      select left.pc_rhs right.pc_rhs (fun a b ->
+          Pexp_match
+            (test, [ { left with pc_rhs = a }; { right with pc_rhs = b } ])
+      )
+  | _ ->
+      fallback
 
 type attrs_analysis =
   | All_static of string
@@ -444,16 +399,10 @@ let analyze_attributes ~tag_name attrs =
         | Ok (Some (Optional_attr (info, expr))) ->
             loop (Optional_item (info, expr) :: items) rest
         | Ok (Some (Dynamic_attr (info, expr))) ->
-            loop (Dynamic_item (info, expr) :: items) rest
+            loop (dynamic_item info expr :: items) rest
       )
   in
   loop [] attrs
-
-type children_analysis =
-  | No_children
-  | All_static_children of string
-  | All_string_dynamic of static_part list
-  | Mixed_children of static_part list
 
 let extract_jsx_unsafe_literal expr =
   match expr.pexp_desc with
@@ -494,7 +443,7 @@ let extract_jsx_float_literal expr =
   | _ ->
       None
 
-let analyze_child (expr : expression) : static_part =
+let analyze_expression (expr : expression) : static_part =
   List.find_map
     (fun fn -> fn ())
     [
@@ -516,13 +465,6 @@ let analyze_child (expr : expression) : static_part =
       (fun () ->
         extract_jsx_float_literal expr
         |> Option.map (fun f -> Static_str (Float.to_string f))
-      );
-      (fun () ->
-        extract_jsx_format_literal expr |> Option.map (fun s -> Static_str s)
-      );
-      (fun () ->
-        extract_jsx_format_call expr
-        |> Option.map (fun (fmt, args) -> Dynamic_format (fmt, args))
       );
       (fun () ->
         extract_jsx_string_arg expr
@@ -557,128 +499,31 @@ let analyze_child (expr : expression) : static_part =
     ]
   |> Option.value ~default:(Dynamic_element expr)
 
-let analyze_children children =
-  match children with
-  | None ->
-      No_children
-  | Some [] ->
-      No_children
-  | Some children ->
-      let parts = List.map analyze_child children in
-      let all_static =
-        List.for_all (function Static_str _ -> true | _ -> false) parts
-      in
-      let has_element_dynamic =
-        List.exists (function Dynamic_element _ -> true | _ -> false) parts
-      in
-      if all_static then (
-        let buf = Buffer.create 128 in
-        List.iter
-          (function Static_str s -> Buffer.add_string buf s | _ -> ())
-          parts;
-        All_static_children (Buffer.contents buf)
-      ) else if not has_element_dynamic then
-        All_string_dynamic (coalesce_static_parts parts)
-      else
-        Mixed_children (coalesce_static_parts parts)
-
-type element_analysis =
-  | Fully_static of string
-  | Needs_buffer of {
-      parts : static_part list;
-      static_size : int;
-      dynamic_count : int;
-    }
-  | Dynamic_attrs_children of {
-      tag_name : string;
-      attr_items : attr_item list;
-      children_parts : static_part list;
-      is_self_closing : bool;
-    }
-  | Cannot_optimize
-
-let static_size_of_parts parts =
-  List.fold_left
-    (fun acc part ->
-      match part with Static_str s -> acc + String.length s | _ -> acc
+let analyze_child = function
+  | Render_plan.Plain expr -> (
+      match expr.pexp_desc with
+      | Pexp_apply
+          ( {
+              pexp_desc = Pexp_ident { txt = Ldot (Lident "JSX", "format"); _ };
+              _;
+            },
+            (Nolabel, fmt) :: args
+          ) -> (
+          match (fmt.pexp_desc, fmt.pexp_attributes) with
+          | Pexp_constant (Pconst_string (s, _, _)), [] ->
+              simple_format_parts s args
+              |> Option.value ~default:[ Dynamic_format (fmt, args) ]
+          | _ ->
+              [ Dynamic_format (fmt, args) ]
+        )
+      | _ ->
+          [ analyze_expression expr ]
     )
-    0 parts
-
-let dynamic_count_of_parts parts =
-  List.fold_left
-    (fun acc part -> match part with Static_str _ -> acc | _ -> acc + 1)
-    0 parts
-
-let needs_buffer_of_parts parts =
-  let parts = coalesce_static_parts parts in
-  Needs_buffer
-    {
-      parts;
-      static_size = static_size_of_parts parts;
-      dynamic_count = dynamic_count_of_parts parts;
-    }
+  | Render_plan.Writer plan ->
+      [ Splice plan ]
 
 let maybe_add_doctype tag_name html =
   if tag_name = "html" then
     "<!DOCTYPE html>" ^ html
   else
     html
-
-let analyze_element ~tag_name ~attrs ~children =
-  let attrs_result = analyze_attributes ~tag_name attrs in
-  let children_result = analyze_children children in
-
-  match (attrs_result, children_result) with
-  | Validation_failed, _ ->
-      Cannot_optimize
-  | Has_attrs items, No_children ->
-      Dynamic_attrs_children
-        {
-          tag_name;
-          attr_items = items;
-          children_parts = [];
-          is_self_closing = is_self_closing_tag tag_name;
-        }
-  | Has_attrs items, All_static_children children_html ->
-      Dynamic_attrs_children
-        {
-          tag_name;
-          attr_items = items;
-          children_parts = [ Static_str children_html ];
-          is_self_closing = false;
-        }
-  | Has_attrs items, All_string_dynamic parts ->
-      Dynamic_attrs_children
-        {
-          tag_name;
-          attr_items = items;
-          children_parts = parts;
-          is_self_closing = false;
-        }
-  | Has_attrs items, Mixed_children parts ->
-      Dynamic_attrs_children
-        {
-          tag_name;
-          attr_items = items;
-          children_parts = parts;
-          is_self_closing = false;
-        }
-  | All_static attrs_html, No_children when is_self_closing_tag tag_name ->
-      let html = Printf.sprintf "<%s%s />" tag_name attrs_html in
-      Fully_static html
-  | All_static attrs_html, No_children ->
-      let html = Printf.sprintf "<%s%s></%s>" tag_name attrs_html tag_name in
-      Fully_static html
-  | All_static attrs_html, All_static_children children_html ->
-      let html =
-        Printf.sprintf "<%s%s>%s</%s>" tag_name attrs_html children_html
-          tag_name
-      in
-      Fully_static html
-  | All_static attrs_html, (All_string_dynamic parts | Mixed_children parts) ->
-      let open_tag =
-        maybe_add_doctype tag_name (Printf.sprintf "<%s%s>" tag_name attrs_html)
-      in
-      let close_tag = Printf.sprintf "</%s>" tag_name in
-      needs_buffer_of_parts
-        ([ Static_str open_tag ] @ parts @ [ Static_str close_tag ])

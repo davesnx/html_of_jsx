@@ -118,6 +118,31 @@ let static_cases = [
   ),
   case("format mixed", <p> {JSX.format("%s-%s", "lit", s)} </p>, None),
   case(
+    "format escaped literals, dynamic char and ints",
+    {
+      let c = '"';
+      <div id>
+        <p> {JSX.format("<%s>%%&%c:%i/%d", "'", c, neg, n)} </p>
+      </div>;
+    },
+    Some(
+      {|<div id="x&quot;y"><p>&lt;&apos;&gt;%&amp;&quot;:-7/42</p></div>|},
+    ),
+  ),
+  case(
+    "format dynamic width fallback",
+    <p> {JSX.format("<%s>:%04d", id, n)} </p>,
+    Some({|<p>&lt;x&quot;y&gt;:0042</p>|}),
+  ),
+  case(
+    "format nonliteral",
+    {
+      let show = fmt => <p> {JSX.format(fmt, id)} </p>;
+      show("[%s]");
+    },
+    Some({|<p>[x&quot;y]</p>|}),
+  ),
+  case(
     "format padded",
     <p> {JSX.format("%5d|%-5s|", 3, "a")} </p>,
     Some({|<p>    3|a    |</p>|}),
@@ -387,6 +412,16 @@ let static_attr_cases = [
     "attr order",
     <a href="x" id="i" class_="c" />,
     Some({|<a href="x" id="i" class="c"></a>|}),
+  ),
+  case(
+    "conditional string attributes",
+    <div title={b_true ? "a&b" : ""} class_={b_false ? "" : "<c>"} />,
+    Some({|<div title="a&amp;b" class="&lt;c&gt;"></div>|}),
+  ),
+  case(
+    "conditional string attribute with a dynamic branch",
+    <div title={b_false ? "a&b" : id} />,
+    Some({|<div title="x&quot;y"></div>|}),
   ),
   case("attr named for", <label for_="x" />, None),
   case(
