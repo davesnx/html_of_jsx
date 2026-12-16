@@ -342,9 +342,7 @@ JSX.render_streaming
 
 {2 Reusing a buffer}
 
-[JSX.render] can reuse one internal buffer between calls. Nested or concurrent renders get separate buffers. Size hints and results larger than 256 KiB are excluded from reuse.
-
-If you want to output HTML without creating a result string, you can manage a buffer yourself with [JSX.write]. [Buffer.clear] empties it without freeing its storage:
+[JSX.render] allocates a new buffer on every call and grows it until the page fits. For large pages that growth is a significant part of the render time. When you render many pages, keep one buffer and write into it with [JSX.write]. [Buffer.clear] empties the buffer without freeing its storage, so the next render starts with a buffer that is already big enough:
 
 {@reasonml[
 let buf = Buffer.create(4096);
