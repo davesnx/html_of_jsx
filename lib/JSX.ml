@@ -72,18 +72,22 @@ let is_clean_string s = is_clean_string_from s (String.length s) 0
    negating [min_int] overflows (its magnitude is one past [max_int]), but
    division and modulo never need that negation, so carrying a <= 0
    accumulator handles every int, [min_int] included, without a special
-   case. *)
+   case.
+
+   This is a top-level function taking [buf] as an argument on purpose: an
+   inner recursive function would capture [buf] and allocate a closure on
+   every [write_int] call, which is on the hot path of every dynamic int. *)
+let rec write_int_digits buf n =
+  if n <= -10 then (
+    write_int_digits buf (n / 10);
+    Buffer.add_char buf (Char.chr (Char.code '0' - (n mod 10)))
+  ) else
+    Buffer.add_char buf (Char.chr (Char.code '0' - n))
+
 let write_int buf n =
   let neg = n < 0 in
   if neg then Buffer.add_char buf '-';
-  let rec go n =
-    if n <= -10 then (
-      go (n / 10);
-      Buffer.add_char buf (Char.chr (Char.code '0' - (n mod 10)))
-    ) else
-      Buffer.add_char buf (Char.chr (Char.code '0' - n))
-  in
-  go
+  write_int_digits buf
     ( if neg then
         n
       else
