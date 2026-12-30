@@ -65,6 +65,31 @@ let rec is_clean_string_from s length i =
 
 let is_clean_string s = is_clean_string_from s (String.length s) 0
 
+(* Writes [n]'s decimal digits straight into [buf], most-significant first,
+   with no intermediate string and no [caml_format_int]/snprintf.
+
+   The recursion works on the non-positive representation of [n] throughout:
+   negating [min_int] overflows (its magnitude is one past [max_int]), but
+   division and modulo never need that negation, so carrying a <= 0
+   accumulator handles every int, [min_int] included, without a special
+   case. *)
+let write_int buf n =
+  let neg = n < 0 in
+  if neg then Buffer.add_char buf '-';
+  let rec go n =
+    if n <= -10 then (
+      go (n / 10);
+      Buffer.add_char buf (Char.chr (Char.code '0' - (n mod 10)))
+    ) else
+      Buffer.add_char buf (Char.chr (Char.code '0' - n))
+  in
+  go
+    ( if neg then
+        n
+      else
+        -n
+    )
+
 type attribute =
   string * [ `Bool of bool | `Int of int | `Float of float | `String of string ]
 
@@ -89,7 +114,7 @@ let write_attribute out (attr : attribute) =
       Buffer.add_char out '"'
   | name, `Int value ->
       write_name_and_eq name;
-      Buffer.add_string out (Int.to_string value);
+      write_int out value;
       Buffer.add_char out '"'
   | name, `Float value ->
       write_name_and_eq name;
@@ -165,7 +190,7 @@ let write out element =
     | Unsafe text ->
         Buffer.add_string out text
     | Int i ->
-        Buffer.add_string out (Int.to_string i)
+        write_int out i
     | Float f ->
         Buffer.add_string out (Float.to_string f)
     | Array arr ->
@@ -237,7 +262,7 @@ let render_streaming ?(chunk_size = 4096) (write_fn : string -> unit) element =
         Buffer.add_string out text;
         flush_if_full ()
     | Int i ->
-        Buffer.add_string out (Int.to_string i)
+        write_int out i
     | Float f ->
         Buffer.add_string out (Float.to_string f)
     | Node { tag; attributes; _ } when is_self_closing_tag tag ->

@@ -272,7 +272,7 @@ Test static JSX optimization
           Buffer.add_char(__html_buf, ' ');
           Buffer.add_string(__html_buf, "tabindex");
           Buffer.add_string(__html_buf, "=\"");
-          Buffer.add_string(__html_buf, Int.to_string(__html_v26));
+          JSX.write_int(__html_buf, __html_v26);
           Buffer.add_char(__html_buf, '"');
         };
         Buffer.add_char(__html_buf, '>');
@@ -306,7 +306,7 @@ Test static JSX optimization
           Buffer.add_char(__html_buf, '"');
         };
         Buffer.add_char(__html_buf, '>');
-        Buffer.add_string(__html_buf, Int.to_string(__html_v29));
+        JSX.write_int(__html_buf, __html_v29);
         Buffer.add_string(__html_buf, Float.to_string(__html_v30));
         {
           Buffer.add_string(__html_buf, "</");
@@ -358,7 +358,7 @@ Test static JSX optimization
       75,
       __html_buf => {
         Buffer.add_string(__html_buf, "<div>");
-        Buffer.add_string(__html_buf, Int.to_string(__html_v34));
+        JSX.write_int(__html_buf, __html_v34);
         Buffer.add_string(__html_buf, "</div>");
         ();
       },
@@ -383,7 +383,7 @@ Test static JSX optimization
       135,
       __html_buf => {
         Buffer.add_string(__html_buf, "<p>");
-        Buffer.add_string(__html_buf, Int.to_string(__html_v36));
+        JSX.write_int(__html_buf, __html_v36);
         JSX.escape(__html_buf, __html_v37);
         Buffer.add_string(__html_buf, "</p>");
         ();
