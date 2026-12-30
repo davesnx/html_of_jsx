@@ -6,24 +6,9 @@
     JSX.writer(
       75,
       __html_buf => {
-        {
-          Buffer.add_char(__html_buf, '<');
-          Buffer.add_string(__html_buf, "div");
-          Buffer.add_string(__html_buf, "");
-        };
-        {
-          Buffer.add_char(__html_buf, ' ');
-          Buffer.add_string(__html_buf, "style");
-          Buffer.add_string(__html_buf, "=\"");
-          JSX.escape(__html_buf, __html_v1);
-          Buffer.add_char(__html_buf, '"');
-        };
-        Buffer.add_char(__html_buf, '>');
-        {
-          Buffer.add_string(__html_buf, "</");
-          Buffer.add_string(__html_buf, "div");
-          Buffer.add_char(__html_buf, '>');
-        };
+        Buffer.add_string(__html_buf, "<div style=\"");
+        JSX.escape(__html_buf, __html_v1);
+        Buffer.add_string(__html_buf, "\"></div>");
         ();
       },
     );
@@ -33,26 +18,15 @@
     JSX.writer(
       75,
       __html_buf => {
-        {
-          Buffer.add_char(__html_buf, '<');
-          Buffer.add_string(__html_buf, "div");
-          Buffer.add_string(__html_buf, "");
-        };
+        Buffer.add_string(__html_buf, "<div");
         switch (__html_v2) {
         | Some(v) =>
-          Buffer.add_char(__html_buf, ' ');
-          Buffer.add_string(__html_buf, "tabindex");
-          Buffer.add_string(__html_buf, "=\"");
+          Buffer.add_string(__html_buf, " tabindex=\"");
           Buffer.add_string(__html_buf, Int.to_string(v));
           Buffer.add_char(__html_buf, '"');
         | None => ()
         };
-        Buffer.add_char(__html_buf, '>');
-        {
-          Buffer.add_string(__html_buf, "</");
-          Buffer.add_string(__html_buf, "div");
-          Buffer.add_char(__html_buf, '>');
-        };
+        Buffer.add_string(__html_buf, "></div>");
         ();
       },
     );
@@ -112,25 +86,14 @@
              __html_buf => {
                Buffer.add_string(__html_buf, "<li>");
                {
-                 {
-                   Buffer.add_char(__html_buf, '<');
-                   Buffer.add_string(__html_buf, "a");
-                   Buffer.add_string(__html_buf, " onclick=\"console.log\"");
-                 };
-                 {
-                   Buffer.add_char(__html_buf, ' ');
-                   Buffer.add_string(__html_buf, "href");
-                   Buffer.add_string(__html_buf, "=\"");
-                   JSX.escape(__html_buf, __html_v7);
-                   Buffer.add_char(__html_buf, '"');
-                 };
-                 Buffer.add_char(__html_buf, '>');
+                 Buffer.add_string(
+                   __html_buf,
+                   "<a onclick=\"console.log\" href=\"",
+                 );
+                 JSX.escape(__html_buf, __html_v7);
+                 Buffer.add_string(__html_buf, "\">");
                  JSX.write(__html_buf, __html_v8);
-                 {
-                   Buffer.add_string(__html_buf, "</");
-                   Buffer.add_string(__html_buf, "a");
-                   Buffer.add_char(__html_buf, '>');
-                 };
+                 Buffer.add_string(__html_buf, "</a>");
                  ();
                };
                Buffer.add_string(__html_buf, "</li>");
