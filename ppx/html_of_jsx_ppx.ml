@@ -144,6 +144,20 @@ let add_attribute_type_constraint ~loc ~is_optional
       in
       pexp_constraint ~loc value option_type
 
+let polyvariant_converters = ref []
+let inside_extension = ref false
+
+let polyvariant_converter options =
+  match List.assoc_opt options !polyvariant_converters with
+  | Some name ->
+      name
+  | None ->
+      let name =
+        Printf.sprintf "__html_poly%d" (List.length !polyvariant_converters)
+      in
+      polyvariant_converters := (options, name) :: !polyvariant_converters;
+      name
+
 let polyvariant_to_string_match ~loc options scrutinee =
   let poly_type = build_polyvariant_type ~loc options in
   let constrained = pexp_constraint ~loc scrutinee poly_type in
@@ -165,6 +179,33 @@ let polyvariant_to_string_match ~loc options scrutinee =
       }
       :: match_expr.pexp_attributes;
   }
+
+let polyvariant_to_string ~loc options scrutinee =
+  if !inside_extension then
+    polyvariant_to_string_match ~loc options scrutinee
+  else
+    pexp_apply ~loc
+      (evar ~loc (polyvariant_converter options))
+      [ (Nolabel, scrutinee) ]
+
+let with_polyvariant_converters rewrite structure =
+  polyvariant_converters := [];
+  let structure = rewrite structure in
+  match List.rev !polyvariant_converters with
+  | [] ->
+      structure
+  | converters ->
+      let loc = Location.none in
+      let items =
+        List.map converters ~f:(fun (options, name) ->
+            [%stri
+              let [%p pvar ~loc name] =
+               fun v -> [%e polyvariant_to_string_match ~loc options [%expr v]]]
+        )
+      in
+      pstr_open ~loc
+        (open_infos ~loc ~override:Fresh ~expr:(pmod_structure ~loc items))
+      :: structure
 
 (* Returns an expression of type [attribute] when [is_optional] is false,
    and of type [attribute option] when [is_optional] is true. *)
@@ -211,13 +252,11 @@ let make_attribute ~loc ~is_optional ~prop attribute_name attribute_value =
           [%e attribute_value]]
   | Rich_attribute { type_ = Polyvariant options; _ }, false
   | Attribute { type_ = Polyvariant options; _ }, false ->
-      let match_expr =
-        polyvariant_to_string_match ~loc options attribute_value
-      in
+      let match_expr = polyvariant_to_string ~loc options attribute_value in
       [%expr [%e attribute_name], `String [%e match_expr]]
   | Rich_attribute { type_ = Polyvariant options; _ }, true
   | Attribute { type_ = Polyvariant options; _ }, true ->
-      let match_expr = polyvariant_to_string_match ~loc options [%expr v] in
+      let match_expr = polyvariant_to_string ~loc options [%expr v] in
       [%expr
         Stdlib.Option.map
           (fun v -> ([%e attribute_name], `String [%e match_expr]))
@@ -372,7 +411,7 @@ let attr_value_write_code ~loc ~buf_ident
         Stdlib.Buffer.add_string [%e buf_ident]
           (Stdlib.Bool.to_string [%e value_expr])]
   | Html_attributes.Polyvariant options ->
-      let match_expr = polyvariant_to_string_match ~loc options value_expr in
+      let match_expr = polyvariant_to_string ~loc options value_expr in
       [%expr Stdlib.Buffer.add_string [%e buf_ident] [%e match_expr]]
 
 let attr_item_parts ~loc ~buf_ident (item : Static_analysis.attr_item) =
@@ -620,6 +659,13 @@ let rewrite_jsx =
 
     method! expression expr = emit (self#lower expr)
 
+    method! extension ext =
+      let outer = !inside_extension in
+      inside_extension := true;
+      let ext = super#extension ext in
+      inside_extension := outer;
+      ext
+
     method lower expr =
       try
         match expr.pexp_desc with
@@ -722,4 +768,4 @@ let () =
     driver_args;
 
   Driver.register_transformation "html_of_jsx.ppx"
-    ~preprocess_impl:rewrite_jsx#structure
+    ~preprocess_impl:(with_polyvariant_converters rewrite_jsx#structure)
