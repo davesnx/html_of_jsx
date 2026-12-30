@@ -204,24 +204,37 @@ let write out element =
    dynamic hole): it cannot see how many bytes a runtime child (an array
    built from a list of rows, say) will actually produce, so a large page
    can far exceed it and grow its buffer through several doubling-plus-copy
-   passes before [render] returns. A server renders many similar pages back
-   to back, so remembering the last rendered length and using it as a floor
-   for the next capacity converges to the right size after one request.
-   [last_render_size] is overwritten with the exact size on every render (not
-   folded into a running max), so a small page following a large one only
-   over-allocates once: the next render already sees its own true size. *)
-let last_render_size = Atomic.make 0
+   passes before [render] returns. A server interleaves different page
+   shapes (a big table, then a small fragment, ...), and a single
+   remembered length thrashes between them: over-allocating for the small
+   page after the large one, then falling back to doubling for the large
+   page after the small one. [w.size] doubles as a cheap fingerprint of the
+   call site, since different page components almost always compile to
+   different static-size estimates, so [render_size_hints] keys the
+   remembered length by (a hash of) [w.size] instead of by "last render":
+   each call site converges to its own actual length, independent of what
+   rendered before it. Two call sites landing in the same slot just share a
+   hint, which degrades to today's over-allocation for that pair, never to
+   something worse, and a stale or torn read under OCaml 5 domains only
+   ever changes the guessed capacity, never the rendered bytes, so a plain
+   [int array] (no [Atomic]) is fine here. *)
+let render_size_hints_count = 64
+let render_size_hints = Array.make render_size_hints_count 0
+
+let render_size_hint_slot size =
+  Hashtbl.hash size land (render_size_hints_count - 1)
 
 let render element =
   match element with
   | Null ->
       ""
   | Writer w ->
-      let cap = max w.size (Atomic.get last_render_size) in
+      let slot = render_size_hint_slot w.size in
+      let cap = max w.size render_size_hints.(slot) in
       let out = Buffer.create cap in
       w.write out;
       let result = Buffer.contents out in
-      Atomic.set last_render_size (String.length result);
+      render_size_hints.(slot) <- String.length result;
       result
   | Unsafe out ->
       (* The ppx compiles most elements down to [Unsafe html], render is a

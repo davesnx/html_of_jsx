@@ -246,7 +246,8 @@ let render_escaped_string =
 
 let render_size_hint_does_not_change_output =
   test "render_size_hint_does_not_change_output" @@ fun () ->
-  (* [render] remembers the last rendered length and reuses it as the next
+  (* [render] remembers a per-call-site rendered length (keyed by the
+     writer's compile-time [size] estimate) and reuses it as the next
      buffer's initial capacity: that hint must never leak into the output,
      for a small render, a large one, or a small one again after a large
      hint was recorded. *)
@@ -276,6 +277,36 @@ let render_int_child =
   let state = Random.State.make [| 42 |] in
   for _ = 1 to 300 do
     check (Random.State.bits state - (1 lsl 29))
+  done
+
+let render_size_hint_alternating_call_sites_does_not_change_output =
+  test "render_size_hint_alternating_call_sites_does_not_change_output"
+  @@ fun () ->
+  (* Two writers with different compile-time [size] estimates (so they are
+     likely to land in different hint slots) and very different actual
+     output, alternated several times: each must keep rendering its own
+     content unchanged, regardless of what the other one just rendered. *)
+  let write_a buf =
+    for _ = 1 to 3000 do
+      Buffer.add_string buf "<li>a</li>"
+    done
+  in
+  let a = JSX.writer 13 write_a in
+  let expected_a =
+    let buf = Buffer.create 1 in
+    write_a buf;
+    Buffer.contents buf
+  in
+  let write_b buf = Buffer.add_string buf "<b>b</b>" in
+  let b = JSX.writer 41 write_b in
+  let expected_b =
+    let buf = Buffer.create 1 in
+    write_b buf;
+    Buffer.contents buf
+  in
+  for _ = 1 to 5 do
+    assert_string (JSX.render a) expected_a;
+    assert_string (JSX.render b) expected_b
   done
 
 let tests =
@@ -308,5 +339,6 @@ let tests =
       render_escaped_string;
       render_size_hint_does_not_change_output;
       render_int_child;
+      render_size_hint_alternating_call_sites_does_not_change_output;
     ]
   )
