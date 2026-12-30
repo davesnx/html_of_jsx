@@ -1,0 +1,5 @@
+(test
+ (name domains)
+ (build_if
+  (>= %{ocaml_version} 5.0))
+ (libraries html_of_jsx))
