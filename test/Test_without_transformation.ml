@@ -244,6 +244,70 @@ let render_escaped_string =
     (JSX.render (JSX.string "a < b & 'c'"))
     "a &lt; b &amp; &apos;c&apos;"
 
+(* Reference escaper, independent of [JSX]'s implementation, to compare
+   against for the escape-scan coverage below. *)
+let reference_escape s =
+  let buf = Buffer.create (String.length s) in
+  String.iter
+    (fun c ->
+      match c with
+      | '&' ->
+          Buffer.add_string buf "&amp;"
+      | '<' ->
+          Buffer.add_string buf "&lt;"
+      | '>' ->
+          Buffer.add_string buf "&gt;"
+      | '\'' ->
+          Buffer.add_string buf "&apos;"
+      | '"' ->
+          Buffer.add_string buf "&quot;"
+      | c ->
+          Buffer.add_char buf c
+    )
+    s;
+  Buffer.contents buf
+
+let check_escape s =
+  assert_string (JSX.render (JSX.string s)) (reference_escape s)
+
+let filler i = Char.chr (Char.code 'a' + (i mod 26))
+
+let escape_empty_string =
+  test "escape_empty_string" @@ fun () -> check_escape ""
+
+let escape_clean_strings_various_lengths =
+  test "escape_clean_strings_various_lengths" @@ fun () ->
+  for len = 0 to 17 do
+    check_escape (String.init len filler)
+  done
+
+let escape_special_at_every_position =
+  test "escape_special_at_every_position" @@ fun () ->
+  let len = 17 in
+  List.iter
+    (fun special ->
+      for pos = 0 to len - 1 do
+        check_escape
+          (String.init len (fun i ->
+               if i = pos then
+                 special
+               else
+                 filler i
+           )
+          )
+      done
+    )
+    [ '&'; '<'; '>'; '\''; '"' ]
+
+let escape_all_specials_adjacent =
+  test "escape_all_specials_adjacent" @@ fun () ->
+  check_escape "&<>'\"";
+  check_escape ("before" ^ "&<>'\"" ^ "after")
+
+let escape_long_clean_string =
+  test "escape_long_clean_string" @@ fun () ->
+  check_escape (String.init 10_000 filler)
+
 let render_size_hint_does_not_change_output =
   test "render_size_hint_does_not_change_output" @@ fun () ->
   (* [render] remembers the last rendered length and reuses it as the next
@@ -306,6 +370,11 @@ let tests =
       render_streaming_small_document_single_chunk;
       render_clean_string_no_copy;
       render_escaped_string;
+      escape_empty_string;
+      escape_clean_strings_various_lengths;
+      escape_special_at_every_position;
+      escape_all_specials_adjacent;
+      escape_long_clean_string;
       render_size_hint_does_not_change_output;
       render_int_child;
     ]

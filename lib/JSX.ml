@@ -19,6 +19,16 @@ let is_self_closing_tag = function
   | _ ->
       false
 
+(* 256-entry table: non-zero at the five bytes that need escaping, zero
+   everywhere else. Turns the per-byte test into one load + one compare
+   instead of a 5-way character match. Built once at module init. *)
+let is_special_byte =
+  let table = Bytes.make 256 '\000' in
+  List.iter
+    (fun c -> Bytes.set table (Char.code c) '\001')
+    [ '&'; '<'; '>'; '\''; '"' ];
+  Bytes.unsafe_to_string table
+
 (* Escapes by copying runs of clean characters in bulk with
    [Buffer.add_substring] and only splicing in entities where needed. Clean
    strings are copied with a single [add_substring].
@@ -32,19 +42,25 @@ let rec escape_loop buf s length run_start i =
     if length > run_start then
       Buffer.add_substring buf s run_start (length - run_start)
   ) else
-    match String.unsafe_get s i with
-    | '&' ->
-        escape_entity buf s length run_start i "&amp;"
-    | '<' ->
-        escape_entity buf s length run_start i "&lt;"
-    | '>' ->
-        escape_entity buf s length run_start i "&gt;"
-    | '\'' ->
-        escape_entity buf s length run_start i "&apos;"
-    | '"' ->
-        escape_entity buf s length run_start i "&quot;"
-    | _ ->
-        escape_loop buf s length run_start (i + 1)
+    let c = String.unsafe_get s i in
+    if String.unsafe_get is_special_byte (Char.code c) = '\000' then
+      escape_loop buf s length run_start (i + 1)
+    else
+      match c with
+      | '&' ->
+          escape_entity buf s length run_start i "&amp;"
+      | '<' ->
+          escape_entity buf s length run_start i "&lt;"
+      | '>' ->
+          escape_entity buf s length run_start i "&gt;"
+      | '\'' ->
+          escape_entity buf s length run_start i "&apos;"
+      | '"' ->
+          escape_entity buf s length run_start i "&quot;"
+      | _ ->
+          (* unreachable: [is_special_byte] is non-zero only for the five
+             characters matched above *)
+          assert false
 
 and escape_entity buf s length run_start i entity =
   if i > run_start then Buffer.add_substring buf s run_start (i - run_start);
@@ -56,12 +72,9 @@ let escape buf s = escape_loop buf s (String.length s) 0 0
 (* [true] when [escape] would write [s] unchanged *)
 let rec is_clean_string_from s length i =
   i = length
-  ||
-  match String.unsafe_get s i with
-  | '&' | '<' | '>' | '\'' | '"' ->
-      false
-  | _ ->
-      is_clean_string_from s length (i + 1)
+  || String.unsafe_get is_special_byte (Char.code (String.unsafe_get s i))
+     = '\000'
+     && is_clean_string_from s length (i + 1)
 
 let is_clean_string s = is_clean_string_from s (String.length s) 0
 
