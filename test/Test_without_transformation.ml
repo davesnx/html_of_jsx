@@ -244,6 +244,28 @@ let render_escaped_string =
     (JSX.render (JSX.string "a < b & 'c'"))
     "a &lt; b &amp; &apos;c&apos;"
 
+let render_size_hint_does_not_change_output =
+  test "render_size_hint_does_not_change_output" @@ fun () ->
+  (* [render] remembers the last rendered length and reuses it as the next
+     buffer's initial capacity: that hint must never leak into the output,
+     for a small render, a large one, or a small one again after a large
+     hint was recorded. *)
+  let small = JSX.writer 8 (fun buf -> Buffer.add_string buf "<p>hi</p>") in
+  let write_large buf =
+    for _ = 1 to 5000 do
+      Buffer.add_string buf "<span>x</span>"
+    done
+  in
+  let large = JSX.writer 8 write_large in
+  let expected_large =
+    let buf = Buffer.create 1 in
+    write_large buf;
+    Buffer.contents buf
+  in
+  assert_string (JSX.render small) "<p>hi</p>";
+  assert_string (JSX.render large) expected_large;
+  assert_string (JSX.render small) "<p>hi</p>"
+
 let tests =
   ( "render",
     [
@@ -272,5 +294,6 @@ let tests =
       render_streaming_small_document_single_chunk;
       render_clean_string_no_copy;
       render_escaped_string;
+      render_size_hint_does_not_change_output;
     ]
   )
