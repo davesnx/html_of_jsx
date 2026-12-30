@@ -8,9 +8,9 @@
   
   let nested xs =
     let __html_v1 = JSX.list xs in
-    JSX.writer 75 (fun __html_buf ->
+    JSX.sink_writer 75 (fun __html_sink __html_buf ->
         Stdlib.Buffer.add_string __html_buf "<div>";
-        JSX.write __html_buf __html_v1;
+        JSX.write_child __html_sink __html_v1;
         Stdlib.Buffer.add_string __html_buf "</div>";
         ())
   

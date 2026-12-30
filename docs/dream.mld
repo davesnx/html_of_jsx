@@ -59,18 +59,19 @@ let () =
 
 {1 Streaming}
 
-For large pages, stream HTML chunks directly into the response body with [JSX.render_streaming]:
+For large pages, stream HTML chunks directly into the response body with [JSX.render_streaming]. [Dream.write] returns a promise, and a stream holds one pending write at a time, so start each write after the previous one and close the stream after the last. [JSX.render_streaming] does not yield to Lwt while it writes the page, so later chunks can wait in memory until it returns:
 
 {@reasonml[
 Dream.get("/stream", _req =>
   Dream.stream(~headers=[("Content-Type", "text/html")], stream => {
+    let written = ref(Lwt.return_unit);
     JSX.render_streaming(
-      chunk => ignore(Dream.write(stream, chunk)),
+      chunk => written := Lwt.bind(written^, () => Dream.write(stream, chunk)),
       <page title="Streamed">
         <p> {JSX.string("This page is streamed")} </p>
       </page>,
     );
-    Dream.close(stream);
+    Lwt.bind(written^, () => Dream.close(stream));
   })
 )
 ]}
@@ -79,12 +80,13 @@ Dream.get("/stream", _req =>
 Dream.get "/stream" (fun _req ->
   Dream.stream
     ~headers:[("Content-Type", "text/html")]
-    (fun stream -> begin
+    (fun stream ->
+      let written = ref Lwt.return_unit in
       JSX.render_streaming
-        (fun chunk -> ignore (Dream.write stream chunk))
+        (fun chunk ->
+          written := Lwt.bind !written (fun () -> Dream.write stream chunk))
         (<page title="Streamed">
           <p>(JSX.string "This page is streamed")</p>
         </page>);
-      Dream.close stream
-    end))
+      Lwt.bind !written (fun () -> Dream.close stream)))
 ]}
