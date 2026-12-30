@@ -1,0 +1,3 @@
+(executable
+ (name harness)
+ (libraries html_of_jsx scenarios unix))
