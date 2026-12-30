@@ -177,6 +177,43 @@ let svg =
     )
   });
 
+let svg_attribute_names =
+  test("svg_attribute_names", () => {
+    let href = "#a";
+    assert_string(
+      JSX.render(
+        <svg
+          xmlnsXlink="http://www.w3.org/1999/xlink"
+          xmlLang="en"
+          viewBox="0 0 1 1"
+          preserveAspectRatio="none">
+          <path
+            clipPath="url(#c)"
+            fillOpacity="1"
+            strokeWidth="2"
+            pathLength="3"
+            alignmentBaseline=`middle
+          />
+          <text panose1="0" xHeight="4" horizAdvX="5" />
+          <use xlinkHref=href />
+        </svg>,
+      ),
+      {|<svg xmlns:xlink="http://www.w3.org/1999/xlink" xml:lang="en" viewBox="0 0 1 1" preserveAspectRatio="none"><path clip-path="url(#c)" fill-opacity="1" stroke-width="2" pathLength="3" alignment-baseline="middle"></path><text panose-1="0" x-height="4" horiz-adv-x="5"></text><use xlink:href="#a"></use></svg>|},
+    );
+  });
+
+let webview_allowfullscreen =
+  test("webview_allowfullscreen", () => {
+    assert_string(
+      JSX.render(<webview allowfullscreen=true />),
+      {|<webview allowfullscreen></webview>|},
+    );
+    assert_string(
+      JSX.render(<webview allowfullcreen=true />),
+      {|<webview allowfullscreen></webview>|},
+    );
+  });
+
 module Component = {
   let make = (~children: JSX.element, ~cosas as _, ()) => {
     <div> children </div>;
@@ -383,6 +420,8 @@ let tests = (
     innerhtml,
     int_attribute,
     svg,
+    svg_attribute_names,
+    webview_allowfullscreen,
     style_attribute,
     link_as_attribute,
     int_opt_attribute_some,

@@ -310,23 +310,23 @@ let write out element =
 
 (* Writers may render recursively or concurrently. Only a completed render
    can return its buffer to the slot. *)
-let spare_buffer = Atomic.make None
 let max_cached_output = 256 * 1024
 
-let take_buffer size =
+let take_buffer slot size =
   let cached =
     if size <= max_cached_output then
-      Atomic.exchange spare_buffer None
+      Atomic.exchange slot None
     else
       None
   in
-  match cached with Some out -> out | None -> Buffer.create size
+  match cached with Some _ -> cached | None -> Some (Buffer.create size)
 
-let finish_render size out =
+let finish_render slot size spare =
+  let out = Option.get spare in
   let html = Buffer.contents out in
   if size <= max_cached_output && String.length html <= max_cached_output then (
     Buffer.clear out;
-    Atomic.set spare_buffer (Some out)
+    Atomic.set slot spare
   );
   html
 
@@ -375,9 +375,10 @@ let render_buffered hint element =
     | _ ->
         hint
   in
-  let out = take_buffer capacity in
-  write out element;
-  let html = finish_render capacity out in
+  let slot = Spare_slot.get () in
+  let spare = take_buffer slot capacity in
+  write (Option.get spare) element;
+  let html = finish_render slot capacity spare in
   if hint <= max_cached_output then
     update_estimate previous hint (String.length html);
   html
@@ -399,9 +400,10 @@ let render element =
         text
       else
         let size = length + 16 in
-        let out = take_buffer size in
-        escape_loop out text length 0 i;
-        finish_render size out
+        let slot = Spare_slot.get () in
+        let spare = take_buffer slot size in
+        escape_loop (Option.get spare) text length 0 i;
+        finish_render slot size spare
   | Int i ->
       Int.to_string i
   | Float f ->
