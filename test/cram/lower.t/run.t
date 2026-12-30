@@ -3,9 +3,9 @@
   let lower_empty_attr = JSX.unsafe("<div class=\"\"></div>");
   let lower_inline_styles = {
     let __html_v1 = Style.make(~backgroundColor="gainsboro", ());
-    JSX.writer(
+    JSX.sink_writer(
       84,
-      __html_buf => {
+      (__html_sink, __html_buf) => {
         Stdlib.Buffer.add_string(__html_buf, "<div style=\"");
         JSX.escape(__html_buf, __html_v1);
         Stdlib.Buffer.add_string(__html_buf, "\"></div>");
@@ -15,9 +15,9 @@
   };
   let lower_opt_attr = {
     let __html_v2 = tabindex;
-    JSX.writer(
+    JSX.sink_writer(
       75,
-      __html_buf => {
+      (__html_sink, __html_buf) => {
         Stdlib.Buffer.add_string(__html_buf, "<div");
         switch (__html_v2) {
         | Some(v) =>
@@ -33,14 +33,14 @@
   };
   let lowerWithChildAndProps = foo => {
     let __html_v3 = foo;
-    JSX.writer(
+    JSX.sink_writer(
       111,
-      __html_buf => {
+      (__html_sink, __html_buf) => {
         Stdlib.Buffer.add_string(
           __html_buf,
           "<a tabindex=\"1\" href=\"https://example.com\">",
         );
-        JSX.write(__html_buf, __html_v3);
+        JSX.write_child(__html_sink, __html_v3);
         Stdlib.Buffer.add_string(__html_buf, "</a>");
         ();
       },
@@ -49,11 +49,11 @@
   let lower_child_static = JSX.unsafe("<div><span></span></div>");
   let lower_child_ident = {
     let __html_v4 = lolaspa;
-    JSX.writer(
+    JSX.sink_writer(
       75,
-      __html_buf => {
+      (__html_sink, __html_buf) => {
         Stdlib.Buffer.add_string(__html_buf, "<div>");
-        JSX.write(__html_buf, __html_v4);
+        JSX.write_child(__html_sink, __html_v4);
         Stdlib.Buffer.add_string(__html_buf, "</div>");
         ();
       },
@@ -64,11 +64,11 @@
     lower(~children=JSX.list([foo, bar]), ());
   let lower_child_with_upper_as_children = {
     let __html_v5 = App.make();
-    JSX.writer(
+    JSX.sink_writer(
       75,
-      __html_buf => {
+      (__html_sink, __html_buf) => {
         Stdlib.Buffer.add_string(__html_buf, "<div>");
-        JSX.write(__html_buf, __html_v5);
+        JSX.write_child(__html_sink, __html_v5);
         Stdlib.Buffer.add_string(__html_buf, "</div>");
         ();
       },
@@ -81,32 +81,32 @@
       |> List.map(e => {
            let __html_v7 = e.path;
            let __html_v9 = e.title |> s;
-           JSX.writer(
+           JSX.sink_writer(
              174,
-             __html_buf => {
+             (__html_sink, __html_buf) => {
                Stdlib.Buffer.add_string(__html_buf, "<li><a href=\"");
                JSX.escape(__html_buf, __html_v7);
                Stdlib.Buffer.add_string(
                  __html_buf,
                  "\" onclick=\"console.log\">",
                );
-               JSX.write(__html_buf, __html_v9);
+               JSX.write_child(__html_sink, __html_v9);
                Stdlib.Buffer.add_string(__html_buf, "</a></li>");
                ();
              },
            );
          })
       |> React.list;
-    JSX.writer(
+    JSX.sink_writer(
       245,
-      __html_buf => {
+      (__html_sink, __html_buf) => {
         Stdlib.Buffer.add_string(
           __html_buf,
           "<div class=\"flex-container\"><div class=\"sidebar\"><h2 class=\"title\">",
         );
-        JSX.write(__html_buf, __html_v6);
+        JSX.write_child(__html_sink, __html_v6);
         Stdlib.Buffer.add_string(__html_buf, "</h2><nav class=\"menu\"><ul>");
-        JSX.write(__html_buf, __html_v10);
+        JSX.write_child(__html_sink, __html_v10);
         Stdlib.Buffer.add_string(__html_buf, "</ul></nav></div></div>");
         ();
       },
@@ -114,11 +114,11 @@
   };
   let lower_ref_with_children = {
     let __html_v11 = children;
-    JSX.writer(
+    JSX.sink_writer(
       101,
-      __html_buf => {
+      (__html_sink, __html_buf) => {
         Stdlib.Buffer.add_string(__html_buf, "<button class=\"FancyButton\">");
-        JSX.write(__html_buf, __html_v11);
+        JSX.write_child(__html_sink, __html_v11);
         Stdlib.Buffer.add_string(__html_buf, "</button>");
         ();
       },

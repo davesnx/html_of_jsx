@@ -11,6 +11,7 @@ type lowered = Plain of expression | Writer of t
 
 let buffer_name = "__html_buf"
 let buffer ~loc = evar ~loc buffer_name
+let sink_name = "__html_sink"
 
 let literal s = ([], [ Literal s ])
 
@@ -56,7 +57,7 @@ let body ~loc ops =
     | Literal s ->
         [%expr Stdlib.Buffer.add_string [%e buf] [%e estring ~loc s]]
     | Element e ->
-        [%expr JSX.write [%e buf] [%e e]]
+        [%expr JSX.write_child [%e evar ~loc sink_name] [%e e]]
     | Code e ->
         e
   in
@@ -89,8 +90,10 @@ let emit = function
               0 ops
           in
           let closure =
-            pexp_fun ~loc Nolabel None (pvar ~loc buffer_name) (body ~loc ops)
+            pexp_fun ~loc Nolabel None (pvar ~loc sink_name)
+              (pexp_fun ~loc Nolabel None (pvar ~loc buffer_name) (body ~loc ops)
+              )
           in
           with_bindings ~loc bindings
-            [%expr JSX.writer [%e eint ~loc size] [%e closure]]
+            [%expr JSX.sink_writer [%e eint ~loc size] [%e closure]]
     )
