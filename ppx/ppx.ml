@@ -372,11 +372,9 @@ let generate_part_code ~loc ~buf_ident part : binding list * expression =
       let pat, ident = fresh_var ~loc () in
       ([ (pat, expr) ], [%expr JSX.escape [%e buf_ident] [%e ident]])
   | Static_analysis.Dynamic_int expr ->
-      (* Int.to_string cannot produce escapable characters, skip JSX.escape *)
+      (* Ints cannot produce escapable characters, skip JSX.escape *)
       let pat, ident = fresh_var ~loc () in
-      ( [ (pat, expr) ],
-        [%expr Buffer.add_string [%e buf_ident] (Int.to_string [%e ident])]
-      )
+      ([ (pat, expr) ], [%expr JSX.write_int [%e buf_ident] [%e ident]])
   | Static_analysis.Dynamic_float expr ->
       (* Float.to_string cannot produce escapable characters, skip JSX.escape *)
       let pat, ident = fresh_var ~loc () in
@@ -509,7 +507,7 @@ let attr_value_write_code ~loc ~buf_ident (kind : Html_attributes.kind) ident =
   | Html_attributes.String ->
       [%expr JSX.escape [%e buf_ident] [%e ident]]
   | Html_attributes.Int ->
-      [%expr Buffer.add_string [%e buf_ident] (Int.to_string [%e ident])]
+      [%expr JSX.write_int [%e buf_ident] [%e ident]]
   | Html_attributes.Bool | Html_attributes.BooleanishString ->
       [%expr Buffer.add_string [%e buf_ident] (Bool.to_string [%e ident])]
   | Html_attributes.Polyvariant options ->

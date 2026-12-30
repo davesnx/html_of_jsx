@@ -266,6 +266,18 @@ let render_size_hint_does_not_change_output =
   assert_string (JSX.render large) expected_large;
   assert_string (JSX.render small) "<p>hi</p>"
 
+let render_int_child =
+  test "render_int_child" @@ fun () ->
+  let check n =
+    let div = JSX.node "div" [] [ JSX.int n ] in
+    assert_string (JSX.render div) ("<div>" ^ string_of_int n ^ "</div>")
+  in
+  List.iter check [ 0; 1; 9; 10; 99; 100; -1; -10; max_int; min_int ];
+  let state = Random.State.make [| 42 |] in
+  for _ = 1 to 300 do
+    check (Random.State.bits state - (1 lsl 29))
+  done
+
 let tests =
   ( "render",
     [
@@ -295,5 +307,6 @@ let tests =
       render_clean_string_no_copy;
       render_escaped_string;
       render_size_hint_does_not_change_output;
+      render_int_child;
     ]
   )
