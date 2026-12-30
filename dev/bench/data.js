@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798654886393,
+  "lastUpdate": 1798655690245,
   "repoUrl": "https://github.com/davesnx/html_of_jsx",
   "entries": {
     "html_of_jsx Benchmarks": [
@@ -6097,6 +6097,110 @@ window.BENCHMARK_DATA = {
           {
             "name": "escape (4 KiB then &, reused buffer)",
             "value": 932024.29,
+            "unit": "ops/sec"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "dsnxmoreno@gmail.com",
+            "name": "David Sancho",
+            "username": "davesnx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d9c8467d7a14188dbb5818ae67a06194381aa393",
+          "message": "Share attribute value lists and index tags lazily in the PPX (#75)",
+          "timestamp": "2026-12-30T19:24:27+01:00",
+          "tree_id": "a8fca577083a1bca0ab6219603667e92da63a3c9",
+          "url": "https://github.com/davesnx/html_of_jsx/commit/d9c8467d7a14188dbb5818ae67a06194381aa393"
+        },
+        "date": 1798655689616,
+        "tool": "customBiggerIsBetter",
+        "benches": [
+          {
+            "name": "Trivial (static)",
+            "value": 513958206.58,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Formatted text",
+            "value": 11375295.16,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Dashboard",
+            "value": 114106.02,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Blog (50 comments)",
+            "value": 28795.16,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Table (100 rows)",
+            "value": 11042.47,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Table (100 rows, prebuilt writer)",
+            "value": 20347.42,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "E-commerce",
+            "value": 9639.68,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Form",
+            "value": 115267.44,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Deep tree (50)",
+            "value": 29290.32,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Wide tree (100)",
+            "value": 11713.76,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Shallow tree",
+            "value": 225916.98,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Props heavy",
+            "value": 10105.12,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "escape (clean)",
+            "value": 31967150.33,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "escape (dirty)",
+            "value": 7857316.85,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "escape (4 KiB clean, reused buffer)",
+            "value": 649612.83,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "escape (4 KiB then &, reused buffer)",
+            "value": 648353.61,
             "unit": "ops/sec"
           }
         ]
