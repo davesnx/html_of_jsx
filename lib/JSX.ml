@@ -217,7 +217,7 @@ let render element =
   | Null ->
       ""
   | Writer w ->
-      let cap = max w.size (Atomic.get last_render_size) in
+      let cap = w.size in
       let out = Buffer.create cap in
       w.write out;
       let result = Buffer.contents out in
