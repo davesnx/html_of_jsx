@@ -124,56 +124,60 @@ let fragment ~(children : element) () = children
 let node tag attributes children = Node { tag; attributes; children }
 let writer size write = Writer { size; write }
 
-let write out element =
-  let rec write_list = function
-    | [] ->
-        ()
-    | x :: xs ->
-        write x;
-        write_list xs
-  and write_attributes = function
-    | [] ->
-        ()
-    | attr :: rest ->
-        write_attribute out attr;
-        write_attributes rest
-  and write element =
-    match element with
-    | Null ->
-        ()
-    | Writer w ->
-        w.write out
-    | List list ->
-        write_list list
-    | Node { tag; attributes; _ } when is_self_closing_tag tag ->
-        Buffer.add_char out '<';
-        Buffer.add_string out tag;
-        write_attributes attributes;
-        Buffer.add_string out " />"
-    | Node { tag; attributes; children } ->
-        if tag = "html" then Buffer.add_string out "<!DOCTYPE html>";
-        Buffer.add_char out '<';
-        Buffer.add_string out tag;
-        write_attributes attributes;
-        Buffer.add_char out '>';
-        write_list children;
-        Buffer.add_string out "</";
-        Buffer.add_string out tag;
-        Buffer.add_char out '>'
-    | String text ->
-        escape out text
-    | Unsafe text ->
-        Buffer.add_string out text
-    | Int i ->
-        Buffer.add_string out (Int.to_string i)
-    | Float f ->
-        Buffer.add_string out (Float.to_string f)
-    | Array arr ->
-        for i = 0 to Array.length arr - 1 do
-          write (Array.unsafe_get arr i)
-        done
-  in
-  write element
+(* Top-level, taking [out] explicitly, for the same reason as [escape_loop]
+   above: inner recursive functions here would capture [out] and allocate a
+   closure on every call to [write], which the ppx emits once per opaque
+   child (component call, [JSX.array ...], [match] expression) - on the hot
+   path of every render. *)
+let rec write_list out = function
+  | [] ->
+      ()
+  | x :: xs ->
+      write out x;
+      write_list out xs
+
+and write_attributes out = function
+  | [] ->
+      ()
+  | attr :: rest ->
+      write_attribute out attr;
+      write_attributes out rest
+
+and write out element =
+  match element with
+  | Null ->
+      ()
+  | Writer w ->
+      w.write out
+  | List list ->
+      write_list out list
+  | Node { tag; attributes; _ } when is_self_closing_tag tag ->
+      Buffer.add_char out '<';
+      Buffer.add_string out tag;
+      write_attributes out attributes;
+      Buffer.add_string out " />"
+  | Node { tag; attributes; children } ->
+      if tag = "html" then Buffer.add_string out "<!DOCTYPE html>";
+      Buffer.add_char out '<';
+      Buffer.add_string out tag;
+      write_attributes out attributes;
+      Buffer.add_char out '>';
+      write_list out children;
+      Buffer.add_string out "</";
+      Buffer.add_string out tag;
+      Buffer.add_char out '>'
+  | String text ->
+      escape out text
+  | Unsafe text ->
+      Buffer.add_string out text
+  | Int i ->
+      Buffer.add_string out (Int.to_string i)
+  | Float f ->
+      Buffer.add_string out (Float.to_string f)
+  | Array arr ->
+      for i = 0 to Array.length arr - 1 do
+        write out (Array.unsafe_get arr i)
+      done
 
 (* [w.size] is a compile-time estimate (static bytes + a fixed cost per
    dynamic hole): it cannot see how many bytes a runtime child (an array
