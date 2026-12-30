@@ -998,9 +998,9 @@ module SVG = struct
       Attribute { name = "id"; jsxName = "id"; type_ = String };
       Attribute { name = "lang"; jsxName = "lang"; type_ = String };
       Attribute { name = "tabindex"; jsxName = "tabindex"; type_ = String };
-      Attribute { name = "xmlBase"; jsxName = "xmlBase"; type_ = String };
-      Attribute { name = "xmlLang"; jsxName = "xmlLang"; type_ = String };
-      Attribute { name = "xmlSpace"; jsxName = "xmlSpace"; type_ = String };
+      Attribute { name = "xml:base"; jsxName = "xmlBase"; type_ = String };
+      Attribute { name = "xml:lang"; jsxName = "xmlLang"; type_ = String };
+      Attribute { name = "xml:space"; jsxName = "xmlSpace"; type_ = String };
     ]
 
   let stylingAttributes =
@@ -1012,38 +1012,38 @@ module SVG = struct
   let presentationAttributes =
     [
       Attribute { name = "clip"; jsxName = "clip"; type_ = String };
-      Attribute { name = "clipPath"; jsxName = "clipPath"; type_ = String };
+      Attribute { name = "clip-path"; jsxName = "clipPath"; type_ = String };
       Attribute { name = "cursor"; jsxName = "cursor"; type_ = String };
       Attribute { name = "fill"; jsxName = "fill"; type_ = String };
       Attribute { name = "filter"; jsxName = "filter"; type_ = String };
-      Attribute { name = "fontFamily"; jsxName = "fontFamily"; type_ = String };
-      Attribute { name = "letterSpacing"; jsxName = "letterSpacing"; type_ = String };
-      Attribute { name = "lightingColor"; jsxName = "lightingColor"; type_ = String };
-      Attribute { name = "markerEnd"; jsxName = "markerEnd"; type_ = String };
+      Attribute { name = "font-family"; jsxName = "fontFamily"; type_ = String };
+      Attribute { name = "letter-spacing"; jsxName = "letterSpacing"; type_ = String };
+      Attribute { name = "lighting-color"; jsxName = "lightingColor"; type_ = String };
+      Attribute { name = "marker-end"; jsxName = "markerEnd"; type_ = String };
       Attribute { name = "mask"; jsxName = "mask"; type_ = String };
-      Attribute { name = "pointerEvents"; jsxName = "pointerEvents"; type_ = String };
-      Attribute { name = "stopColor"; jsxName = "stopColor"; type_ = String };
+      Attribute { name = "pointer-events"; jsxName = "pointerEvents"; type_ = String };
+      Attribute { name = "stop-color"; jsxName = "stopColor"; type_ = String };
       Attribute { name = "stroke"; jsxName = "stroke"; type_ = String };
-      Attribute { name = "textAnchor"; jsxName = "textAnchor"; type_ = String };
+      Attribute { name = "text-anchor"; jsxName = "textAnchor"; type_ = String };
       Attribute { name = "transform"; jsxName = "transform"; type_ = String };
-      Attribute { name = "transformOrigin"; jsxName = "transformOrigin"; type_ = String };
-      Attribute { name = "alignmentBaseline"; jsxName = "alignmentBaseline"; type_ = Polyvariant [{ type_ = "auto"; jsxName = "auto" }; { type_ = "baseline"; jsxName = "baseline" }; { type_ = "before_edge"; jsxName = "before-edge" }; { type_ = "text_before_edge"; jsxName = "text-before-edge" }; { type_ = "middle"; jsxName = "middle" }; { type_ = "central"; jsxName = "central" }; { type_ = "after_edge"; jsxName = "after-edge" }; { type_ = "text_after_edge"; jsxName = "text-after-edge" }; { type_ = "ideographic"; jsxName = "ideographic" }; { type_ = "alphabetic"; jsxName = "alphabetic" }; { type_ = "hanging"; jsxName = "hanging" }; { type_ = "mathematical"; jsxName = "mathematical" }; { type_ = "inherit_"; jsxName = "inherit" }] };
+      Attribute { name = "transform-origin"; jsxName = "transformOrigin"; type_ = String };
+      Attribute { name = "alignment-baseline"; jsxName = "alignmentBaseline"; type_ = Polyvariant [{ type_ = "auto"; jsxName = "auto" }; { type_ = "baseline"; jsxName = "baseline" }; { type_ = "before_edge"; jsxName = "before-edge" }; { type_ = "text_before_edge"; jsxName = "text-before-edge" }; { type_ = "middle"; jsxName = "middle" }; { type_ = "central"; jsxName = "central" }; { type_ = "after_edge"; jsxName = "after-edge" }; { type_ = "text_after_edge"; jsxName = "text-after-edge" }; { type_ = "ideographic"; jsxName = "ideographic" }; { type_ = "alphabetic"; jsxName = "alphabetic" }; { type_ = "hanging"; jsxName = "hanging" }; { type_ = "mathematical"; jsxName = "mathematical" }; { type_ = "inherit_"; jsxName = "inherit" }] };
       Attribute { name = "clip-rule"; jsxName = "clipRule"; type_ = Polyvariant [{ type_ = "nonzero"; jsxName = "nonzero" }; { type_ = "evenodd"; jsxName = "evenodd" }; { type_ = "inherit_"; jsxName = "inherit" }] };
-      Attribute { name = "colorProfile"; jsxName = "colorProfile"; type_ = String };
+      Attribute { name = "color-profile"; jsxName = "colorProfile"; type_ = String };
       Attribute { name = "direction"; jsxName = "direction"; type_ = String };
       Attribute { name = "display"; jsxName = "display"; type_ = String };
       Attribute { name = "divisor"; jsxName = "divisor"; type_ = String };
-      Attribute { name = "fillOpacity"; jsxName = "fillOpacity"; type_ = String };
+      Attribute { name = "fill-opacity"; jsxName = "fillOpacity"; type_ = String };
       Attribute { name = "fill-rule"; jsxName = "fillRule"; type_ = Polyvariant [{ type_ = "nonzero"; jsxName = "nonzero" }; { type_ = "evenodd"; jsxName = "evenodd" }; { type_ = "inherit_"; jsxName = "inherit" }] };
-      Attribute { name = "floodColor"; jsxName = "floodColor"; type_ = String };
-      Attribute { name = "floodOpacity"; jsxName = "floodOpacity"; type_ = String };
-      Attribute { name = "fontSize"; jsxName = "fontSize"; type_ = String };
-      Attribute { name = "fontStretch"; jsxName = "fontStretch"; type_ = String };
-      Attribute { name = "fontStyle"; jsxName = "fontStyle"; type_ = String };
-      Attribute { name = "fontVariant"; jsxName = "fontVariant"; type_ = String };
-      Attribute { name = "fontWeight"; jsxName = "fontWeight"; type_ = String };
-      Attribute { name = "glyphOrientationHorizontal"; jsxName = "glyphOrientationHorizontal"; type_ = String };
-      Attribute { name = "glyphOrientationVertical"; jsxName = "glyphOrientationVertical"; type_ = String };
+      Attribute { name = "flood-color"; jsxName = "floodColor"; type_ = String };
+      Attribute { name = "flood-opacity"; jsxName = "floodOpacity"; type_ = String };
+      Attribute { name = "font-size"; jsxName = "fontSize"; type_ = String };
+      Attribute { name = "font-stretch"; jsxName = "fontStretch"; type_ = String };
+      Attribute { name = "font-style"; jsxName = "fontStyle"; type_ = String };
+      Attribute { name = "font-variant"; jsxName = "fontVariant"; type_ = String };
+      Attribute { name = "font-weight"; jsxName = "fontWeight"; type_ = String };
+      Attribute { name = "glyph-orientation-horizontal"; jsxName = "glyphOrientationHorizontal"; type_ = String };
+      Attribute { name = "glyph-orientation-vertical"; jsxName = "glyphOrientationVertical"; type_ = String };
       Attribute { name = "kerning"; jsxName = "kerning"; type_ = String };
       Attribute { name = "keyPoints"; jsxName = "keyPoints"; type_ = String };
       Attribute { name = "opacity"; jsxName = "opacity"; type_ = String };
@@ -1052,10 +1052,10 @@ module SVG = struct
       Attribute { name = "stop-opacity"; jsxName = "stopOpacity"; type_ = String };
       Attribute { name = "stroke-linecap"; jsxName = "strokeLinecap"; type_ = Polyvariant [{ type_ = "butt"; jsxName = "butt" }; { type_ = "round"; jsxName = "round" }; { type_ = "square"; jsxName = "square" }; { type_ = "inherit_"; jsxName = "inherit" }] };
       Attribute { name = "stroke-linejoin"; jsxName = "strokeLinejoin"; type_ = Polyvariant [{ type_ = "arcs"; jsxName = "arcs" }; { type_ = "bevel"; jsxName = "bevel" }; { type_ = "miter"; jsxName = "miter" }; { type_ = "miter_clip"; jsxName = "miter-clip" }; { type_ = "round"; jsxName = "round" }] };
-      Attribute { name = "unicodeBidi"; jsxName = "unicodeBidi"; type_ = String };
-      Attribute { name = "vectorEffect"; jsxName = "vectorEffect"; type_ = String };
-      Attribute { name = "wordSpacing"; jsxName = "wordSpacing"; type_ = String };
-      Attribute { name = "writingMode"; jsxName = "writingMode"; type_ = String };
+      Attribute { name = "unicode-bidi"; jsxName = "unicodeBidi"; type_ = String };
+      Attribute { name = "vector-effect"; jsxName = "vectorEffect"; type_ = String };
+      Attribute { name = "word-spacing"; jsxName = "wordSpacing"; type_ = String };
+      Attribute { name = "writing-mode"; jsxName = "writingMode"; type_ = String };
     ]
 
   let filtersAttributes =
@@ -1114,10 +1114,10 @@ module SVG = struct
       Attribute { name = "tabindex"; jsxName = "tabindex"; type_ = Int };
       Attribute { name = "crossorigin"; jsxName = "crossorigin"; type_ = String };
 
-      Attribute { name = "accentHeight"; jsxName = "accentHeight"; type_ = String };
+      Attribute { name = "accent-height"; jsxName = "accentHeight"; type_ = String };
       Attribute { name = "allowReorder"; jsxName = "allowReorder"; type_ = Polyvariant [{ type_ = "no"; jsxName = "no" }; { type_ = "yes"; jsxName = "yes" }] };
       Attribute { name = "alphabetic"; jsxName = "alphabetic"; type_ = String };
-      Attribute { name = "arabicForm"; jsxName = "arabicForm"; type_ = Polyvariant [{ type_ = "initial"; jsxName = "initial" }; { type_ = "medial"; jsxName = "medial" }; { type_ = "terminal"; jsxName = "terminal" }; { type_ = "isolated"; jsxName = "isolated" }] };
+      Attribute { name = "arabic-form"; jsxName = "arabicForm"; type_ = Polyvariant [{ type_ = "initial"; jsxName = "initial" }; { type_ = "medial"; jsxName = "medial" }; { type_ = "terminal"; jsxName = "terminal" }; { type_ = "isolated"; jsxName = "isolated" }] };
       Attribute { name = "ascent"; jsxName = "ascent"; type_ = String };
       Attribute { name = "autoReverse"; jsxName = "autoReverse"; type_ = BooleanishString };
       Attribute { name = "azimuth"; jsxName = "azimuth"; type_ = String };
@@ -1143,13 +1143,13 @@ module SVG = struct
       Attribute { name = "fy"; jsxName = "fy"; type_ = String };
       Attribute { name = "g1"; jsxName = "g1"; type_ = String };
       Attribute { name = "g2"; jsxName = "g2"; type_ = String };
-      Attribute { name = "glyphName"; jsxName = "glyphName"; type_ = String };
+      Attribute { name = "glyph-name"; jsxName = "glyphName"; type_ = String };
       Attribute { name = "glyphRef"; jsxName = "glyphRef"; type_ = String };
       Attribute { name = "gradientTransform"; jsxName = "gradientTransform"; type_ = String };
       Attribute { name = "gradientUnits"; jsxName = "gradientUnits"; type_ = String };
       Attribute { name = "hanging"; jsxName = "hanging"; type_ = String };
-      Attribute { name = "horizAdvX"; jsxName = "horizAdvX"; type_ = String };
-      Attribute { name = "horizOriginX"; jsxName = "horizOriginX"; type_ = String };
+      Attribute { name = "horiz-adv-x"; jsxName = "horizAdvX"; type_ = String };
+      Attribute { name = "horiz-origin-x"; jsxName = "horizOriginX"; type_ = String };
       Attribute { name = "ideographic"; jsxName = "ideographic"; type_ = String };
       Attribute { name = "in2"; jsxName = "in2"; type_ = String };
       Attribute { name = "in"; jsxName = "in"; type_ = String };
@@ -1163,8 +1163,8 @@ module SVG = struct
       Attribute { name = "lengthAdjust"; jsxName = "lengthAdjust"; type_ = String };
       Attribute { name = "local"; jsxName = "local"; type_ = String };
       Attribute { name = "markerHeight"; jsxName = "markerHeight"; type_ = String };
-      Attribute { name = "markerMid"; jsxName = "markerMid"; type_ = String };
-      Attribute { name = "markerStart"; jsxName = "markerStart"; type_ = String };
+      Attribute { name = "marker-mid"; jsxName = "markerMid"; type_ = String };
+      Attribute { name = "marker-start"; jsxName = "markerStart"; type_ = String };
       Attribute { name = "markerUnits"; jsxName = "markerUnits"; type_ = String };
       Attribute { name = "markerWidth"; jsxName = "markerWidth"; type_ = String };
       Attribute { name = "maskUnits"; jsxName = "maskUnits"; type_ = String };
@@ -1177,8 +1177,8 @@ module SVG = struct
       Attribute { name = "orientation"; jsxName = "orientation"; type_ = String };
       Attribute { name = "origin"; jsxName = "origin"; type_ = String };
       Attribute { name = "overline-thickness"; jsxName = "overlineThickness"; type_ = Int };
-      Attribute { name = "paintOrder"; jsxName = "paintOrder"; type_ = String };
-      Attribute { name = "panose1"; jsxName = "panose1"; type_ = String };
+      Attribute { name = "paint-order"; jsxName = "paintOrder"; type_ = String };
+      Attribute { name = "panose-1"; jsxName = "panose1"; type_ = String };
       Attribute { name = "path"; jsxName = "path"; type_ = String };
       Attribute { name = "pathLength"; jsxName = "pathLength"; type_ = String };
       Attribute { name = "patternContentUnits"; jsxName = "patternContentUnits"; type_ = String };
@@ -1215,15 +1215,15 @@ module SVG = struct
       Attribute { name = "u1"; jsxName = "u1"; type_ = String };
       Attribute { name = "u2"; jsxName = "u2"; type_ = String };
       Attribute { name = "unicode"; jsxName = "unicode"; type_ = String };
-      Attribute { name = "unicodeRange"; jsxName = "unicodeRange"; type_ = String };
-      Attribute { name = "unitsPerEm"; jsxName = "unitsPerEm"; type_ = String };
-      Attribute { name = "vAlphabetic"; jsxName = "vAlphabetic"; type_ = String };
+      Attribute { name = "unicode-range"; jsxName = "unicodeRange"; type_ = String };
+      Attribute { name = "units-per-em"; jsxName = "unitsPerEm"; type_ = String };
+      Attribute { name = "v-alphabetic"; jsxName = "vAlphabetic"; type_ = String };
       Attribute { name = "version"; jsxName = "version"; type_ = String };
-      Attribute { name = "vertAdvY"; jsxName = "vertAdvY"; type_ = String };
-      Attribute { name = "vertOriginX"; jsxName = "vertOriginX"; type_ = String };
-      Attribute { name = "vertOriginY"; jsxName = "vertOriginY"; type_ = String };
-      Attribute { name = "vHanging"; jsxName = "vHanging"; type_ = String };
-      Attribute { name = "vIdeographic"; jsxName = "vIdeographic"; type_ = String };
+      Attribute { name = "vert-adv-y"; jsxName = "vertAdvY"; type_ = String };
+      Attribute { name = "vert-origin-x"; jsxName = "vertOriginX"; type_ = String };
+      Attribute { name = "vert-origin-y"; jsxName = "vertOriginY"; type_ = String };
+      Attribute { name = "v-hanging"; jsxName = "vHanging"; type_ = String };
+      Attribute { name = "v-ideographic"; jsxName = "vIdeographic"; type_ = String };
       Attribute { name = "viewBox"; jsxName = "viewBox"; type_ = String };
       Attribute { name = "viewTarget"; jsxName = "viewTarget"; type_ = String };
       Attribute { name = "visibility"; jsxName = "visibility"; type_ = String };
@@ -1231,19 +1231,19 @@ module SVG = struct
       Attribute { name = "x1"; jsxName = "x1"; type_ = String };
       Attribute { name = "x2"; jsxName = "x2"; type_ = String };
       Attribute { name = "xChannelSelector"; jsxName = "xChannelSelector"; type_ = String };
-      Attribute { name = "xHeight"; jsxName = "xHeight"; type_ = String };
-      Attribute { name = "xlinkActuate"; jsxName = "xlinkActuate"; type_ = String };
-      Attribute { name = "xlinkArcrole"; jsxName = "xlinkArcrole"; type_ = String };
-      Attribute { name = "xlinkHref"; jsxName = "xlinkHref"; type_ = String };
-      Attribute { name = "xlinkRole"; jsxName = "xlinkRole"; type_ = String };
-      Attribute { name = "xlinkShow"; jsxName = "xlinkShow"; type_ = String };
-      Attribute { name = "xlinkTitle"; jsxName = "xlinkTitle"; type_ = String };
-      Attribute { name = "xlinkType"; jsxName = "xlinkType"; type_ = String };
-      Attribute { name = "xmlBase"; jsxName = "xmlBase"; type_ = String };
-      Attribute { name = "xmlLang"; jsxName = "xmlLang"; type_ = String };
+      Attribute { name = "x-height"; jsxName = "xHeight"; type_ = String };
+      Attribute { name = "xlink:actuate"; jsxName = "xlinkActuate"; type_ = String };
+      Attribute { name = "xlink:arcrole"; jsxName = "xlinkArcrole"; type_ = String };
+      Attribute { name = "xlink:href"; jsxName = "xlinkHref"; type_ = String };
+      Attribute { name = "xlink:role"; jsxName = "xlinkRole"; type_ = String };
+      Attribute { name = "xlink:show"; jsxName = "xlinkShow"; type_ = String };
+      Attribute { name = "xlink:title"; jsxName = "xlinkTitle"; type_ = String };
+      Attribute { name = "xlink:type"; jsxName = "xlinkType"; type_ = String };
+      Attribute { name = "xml:base"; jsxName = "xmlBase"; type_ = String };
+      Attribute { name = "xml:lang"; jsxName = "xmlLang"; type_ = String };
       Attribute { name = "xmlns"; jsxName = "xmlns"; type_ = String };
-      Attribute { name = "xmlnsXlink"; jsxName = "xmlnsXlink"; type_ = String };
-      Attribute { name = "xmlSpace"; jsxName = "xmlSpace"; type_ = String };
+      Attribute { name = "xmlns:xlink"; jsxName = "xmlnsXlink"; type_ = String };
+      Attribute { name = "xml:space"; jsxName = "xmlSpace"; type_ = String };
       Attribute { name = "y1"; jsxName = "y1"; type_ = String };
       Attribute { name = "y2"; jsxName = "y2"; type_ = String };
       Attribute { name = "yChannelSelector"; jsxName = "yChannelSelector"; type_ = String };
@@ -1256,6 +1256,7 @@ end
 
 let webViewHTMLAttributes =
   [
+    Attribute { name = "allowfullscreen"; jsxName = "allowfullscreen"; type_ = Bool };
     Attribute { name = "allowfullscreen"; jsxName = "allowfullcreen"; type_ = Bool };
     Attribute { name = "allowPopups"; jsxName = "allowPopups"; type_ = Bool };
     Attribute { name = "autofocus"; jsxName = "autofocus"; type_ = Bool };
@@ -1733,7 +1734,8 @@ let is_html_element tag =
   | "ul"
   | "var"
   | "video"
-  | "wbr" ->
+  | "wbr"
+  | "webview" ->
       true
   | _ ->
       false

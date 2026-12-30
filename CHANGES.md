@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [BREAKING] PPX: 54 SVG attributes now render under their real name instead of the JSX one, so the rendered output changes: `fillOpacity` renders `fill-opacity`, `xlinkHref` renders `xlink:href`, `xmlLang` renders `xml:lang`, `xmlnsXlink` renders `xmlns:xlink`, and likewise for the other hyphenated, `xlink:` and `xml:` attributes. The names written in JSX are unchanged (@davesnx)
+- PPX: `<webview>` is now recognised as an element instead of a call to a local `webview` function, and accepts `allowfullscreen`; the misspelled `allowfullcreen` is still accepted, and both render `allowfullscreen` (@davesnx)
 - PPX: add the `-alpinejs` flag, which enables Alpine.js directives (`x_data`, `x_show`, `x_model`, ...) and `x_on_<event>` and `x_bind_<attribute>` for common events and attributes, rendered as `x-on:<event>` and `x-bind:<attribute>` (@davesnx)
 - Restore the `doc` field in `html_of_jsx.opam`, pointing at the docs site (#64, @davesnx)
 - Benchmarks: add `bench/vs` (`make bench-vs`), which compares render speed with TyXML and pure-html on the same pages, as build + render and as render only (@davesnx)
@@ -9,6 +11,7 @@
 - Remove code comments that repeat the code, are out of date, or excuse a workaround; the workarounds are tracked in #61, #62, #63 and #64 (@davesnx)
 - PPX: emit the value list of an enumerated attribute (`role`, `type_`, `target`, ...) once per file instead of at every use with a dynamic value; a file with 300 dynamic `role` attributes compiles about 10x faster and its machine code is about 5x smaller (@davesnx)
 - PPX: build the attribute index only for the tags a file uses, which saves about 6 ms for every file with attributes (@davesnx)
+- `JSX.render` keeps one spare buffer per domain on OCaml 5 instead of one for the whole process, so domains that render in parallel no longer compete for it. Each domain can retain one buffer of up to 512 KiB (@davesnx)
 
 ## 0.1.2
 
