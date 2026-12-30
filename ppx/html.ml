@@ -1500,17 +1500,21 @@ let element_index =
      let index = Hashtbl.create 256 in
      List.iter
        (fun element ->
-         if not (Hashtbl.mem index element.tag) then (
-           let attribute_index = Hashtbl.create 512 in
-           List.iter
-             (fun prop ->
-               let jsxName = getJSXName prop in
-               if not (Hashtbl.mem attribute_index jsxName) then
-                 Hashtbl.add attribute_index jsxName prop
-             )
-             element.attributes;
+         if not (Hashtbl.mem index element.tag) then
+           let attribute_index =
+             lazy
+               (let attribute_index = Hashtbl.create 512 in
+                List.iter
+                  (fun prop ->
+                    let jsxName = getJSXName prop in
+                    if not (Hashtbl.mem attribute_index jsxName) then
+                      Hashtbl.add attribute_index jsxName prop
+                  )
+                  element.attributes;
+                attribute_index
+               )
+           in
            Hashtbl.add index element.tag (element, attribute_index)
-         )
        )
        elements;
      index
@@ -1593,7 +1597,7 @@ let findByName tag jsxName =
   | None ->
       Error `ElementNotFound
   | Some (element, attribute_index) -> (
-      match Hashtbl.find_opt attribute_index jsxName with
+      match Hashtbl.find_opt (Lazy.force attribute_index) jsxName with
       | Some prop ->
           Ok prop
       | None -> (

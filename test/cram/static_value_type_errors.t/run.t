@@ -1,4 +1,61 @@
   $ ../ppx.sh --output re input.re
+  open {
+    let __html_poly0 = v =>
+      [@warning "-8"]
+      (
+        switch (
+          (
+            v: [
+              | `button
+              | `checkbox
+              | `color
+              | `date
+              | `datetime_local
+              | `email
+              | `file
+              | `hidden
+              | `image
+              | `month
+              | `number
+              | `password
+              | `radio
+              | `range
+              | `reset
+              | `search
+              | `submit
+              | `tel
+              | `text
+              | `time
+              | `url
+              | `week
+            ]
+          )
+        ) {
+        | `button => "button"
+        | `checkbox => "checkbox"
+        | `color => "color"
+        | `date => "date"
+        | `datetime_local => "datetime-local"
+        | `email => "email"
+        | `file => "file"
+        | `hidden => "hidden"
+        | `image => "image"
+        | `month => "month"
+        | `number => "number"
+        | `password => "password"
+        | `radio => "radio"
+        | `range => "range"
+        | `reset => "reset"
+        | `search => "search"
+        | `submit => "submit"
+        | `tel => "tel"
+        | `text => "text"
+        | `time => "time"
+        | `url => "url"
+        | `week => "week"
+        }
+      );
+  };
   let bool_attr_with_string = {
     let __html_v1 = [%ocaml.error
       "[html_of_jsx] The attribute 'hidden' expects a bool."
@@ -93,63 +150,7 @@
       81,
       __html_buf => {
         Stdlib.Buffer.add_string(__html_buf, "<input type=\"");
-        Stdlib.Buffer.add_string(
-          __html_buf,
-          [@warning "-8"]
-          (
-            switch (
-              (
-                __html_v7: [
-                  | `button
-                  | `checkbox
-                  | `color
-                  | `date
-                  | `datetime_local
-                  | `email
-                  | `file
-                  | `hidden
-                  | `image
-                  | `month
-                  | `number
-                  | `password
-                  | `radio
-                  | `range
-                  | `reset
-                  | `search
-                  | `submit
-                  | `tel
-                  | `text
-                  | `time
-                  | `url
-                  | `week
-                ]
-              )
-            ) {
-            | `button => "button"
-            | `checkbox => "checkbox"
-            | `color => "color"
-            | `date => "date"
-            | `datetime_local => "datetime-local"
-            | `email => "email"
-            | `file => "file"
-            | `hidden => "hidden"
-            | `image => "image"
-            | `month => "month"
-            | `number => "number"
-            | `password => "password"
-            | `radio => "radio"
-            | `range => "range"
-            | `reset => "reset"
-            | `search => "search"
-            | `submit => "submit"
-            | `tel => "tel"
-            | `text => "text"
-            | `time => "time"
-            | `url => "url"
-            | `week => "week"
-            }
-          ),
-        );
+        Stdlib.Buffer.add_string(__html_buf, __html_poly0(__html_v7));
         Stdlib.Buffer.add_string(__html_buf, "\" />");
         ();
       },
@@ -163,63 +164,7 @@
       81,
       __html_buf => {
         Stdlib.Buffer.add_string(__html_buf, "<input type=\"");
-        Stdlib.Buffer.add_string(
-          __html_buf,
-          [@warning "-8"]
-          (
-            switch (
-              (
-                __html_v8: [
-                  | `button
-                  | `checkbox
-                  | `color
-                  | `date
-                  | `datetime_local
-                  | `email
-                  | `file
-                  | `hidden
-                  | `image
-                  | `month
-                  | `number
-                  | `password
-                  | `radio
-                  | `range
-                  | `reset
-                  | `search
-                  | `submit
-                  | `tel
-                  | `text
-                  | `time
-                  | `url
-                  | `week
-                ]
-              )
-            ) {
-            | `button => "button"
-            | `checkbox => "checkbox"
-            | `color => "color"
-            | `date => "date"
-            | `datetime_local => "datetime-local"
-            | `email => "email"
-            | `file => "file"
-            | `hidden => "hidden"
-            | `image => "image"
-            | `month => "month"
-            | `number => "number"
-            | `password => "password"
-            | `radio => "radio"
-            | `range => "range"
-            | `reset => "reset"
-            | `search => "search"
-            | `submit => "submit"
-            | `tel => "tel"
-            | `text => "text"
-            | `time => "time"
-            | `url => "url"
-            | `week => "week"
-            }
-          ),
-        );
+        Stdlib.Buffer.add_string(__html_buf, __html_poly0(__html_v8));
         Stdlib.Buffer.add_string(__html_buf, "\" />");
         ();
       },

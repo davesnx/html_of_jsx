@@ -7,6 +7,8 @@
 - Benchmarks: add `bench/vs` (`make bench-vs`), which compares render speed with TyXML and pure-html on the same pages, as build + render and as render only (@davesnx)
 - Expose `JSX.is_self_closing_tag`; the PPX now uses it instead of its own copy of the void-tag list (@davesnx)
 - Remove code comments that repeat the code, are out of date, or excuse a workaround; the workarounds are tracked in #61, #62, #63 and #64 (@davesnx)
+- PPX: emit the value list of an enumerated attribute (`role`, `type_`, `target`, ...) once per file instead of at every use with a dynamic value; a file with 300 dynamic `role` attributes compiles about 10x faster and its machine code is about 5x smaller (@davesnx)
+- PPX: build the attribute index only for the tags a file uses, which saves about 6 ms for every file with attributes (@davesnx)
 
 ## 0.1.2
 
