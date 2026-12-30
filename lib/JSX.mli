@@ -128,19 +128,24 @@ val render_to_channel : out_channel -> element -> unit
     ]} *)
 
 val render_streaming : ?chunk_size:int -> (string -> unit) -> element -> unit
-(** Render a JSX.element incrementally, invoking the callback with HTML chunks
-    as soon as they are available.
+(** Render a JSX.element in chunks, invoking the callback with each one while
+    the rest of the element is still being written.
 
-    Chunks are emitted whenever the internal buffer reaches [chunk_size] bytes
-    (default: [4096]), so large documents start streaming before rendering has
-    finished instead of being buffered whole. Useful for frameworks that support
-    streaming responses.
+    The internal buffer is checked between elements, and emitted when it holds
+    at least [chunk_size] bytes (default: [4096]). Every chunk except the last
+    is at least that long. A chunk can be longer, because these are never split:
+    a single text or [unsafe] value, a stretch of markup with no nested elements
+    in it, and everything written by one [writer].
+
+    The element is already built when streaming starts. Streaming sends the
+    first bytes earlier in the write phase and keeps the buffer small, but it
+    does not make building the element any faster or smaller.
 
     Raises [Invalid_argument], before it writes anything, when [chunk_size] is
     zero or negative.
 
     {@reasonml[
-      JSX.render_streaming(html => Dream.write(stream, html),
+      JSX.render_streaming(print_string,
         <div>
           <h1> {JSX.string("Hello, World!")} </h1>
         </div>
@@ -148,7 +153,7 @@ val render_streaming : ?chunk_size:int -> (string -> unit) -> element -> unit
     ]}
     {@mlx[
       JSX.render_streaming
-        (fun html -> Dream.write stream html)
+        print_string
         <div>
           <h1>(JSX.string "Hello, World!")</h1>
         </div>
@@ -373,8 +378,7 @@ val write_int : Buffer.t -> int -> unit
 val write : Buffer.t -> element -> unit
 (** Write an element directly to a buffer.
 
-    This is an advanced function used mostly by the PPX for optimized rendering
-    when building HTML strings incrementally.
+    This is an advanced function for building HTML strings incrementally.
 
     It also lets you reuse one buffer across renders: call [Buffer.clear], then
     [write]. This avoids growing a new buffer for every page, which [render]
@@ -394,12 +398,11 @@ val write : Buffer.t -> element -> unit
 val writer : int -> (Buffer.t -> unit) -> element
 (** Create an element that writes directly into a caller-supplied buffer.
 
-    This is an advanced function used mostly by the PPX for optimized rendering:
-    it lets a child element write into whatever buffer its parent is already
-    using, instead of building its own string that the parent then has to copy.
-    [size] is the estimated number of bytes the write will produce; it is used
-    to preallocate a buffer when the element is rendered on its own (e.g. with
-    [render]).
+    This is an advanced function: it lets a child element write into whatever
+    buffer its parent is already using, instead of building its own string that
+    the parent then has to copy. [size] is the estimated number of bytes the
+    write will produce; it is used to preallocate a buffer when the element is
+    rendered on its own (e.g. with [render]).
 
     {@reasonml[
       let element: JSX.element =
@@ -409,3 +412,42 @@ val writer : int -> (Buffer.t -> unit) -> element
       let element : JSX.element =
         JSX.writer 16 (fun buf -> Buffer.add_string buf "Hello")
     ]} *)
+
+type sink
+(** The destination of a render in progress: a buffer, and for
+    [render_streaming] also the callback that receives its chunks. *)
+
+val sink_writer : int -> (sink -> Buffer.t -> unit) -> element
+(** Like [writer], for closures that contain nested elements and can be streamed
+    between them.
+
+    This is an advanced function used mostly by the PPX for optimized rendering.
+    The closure receives the sink and its buffer. It writes its own markup to
+    the buffer and its nested elements with [write_child].
+
+    [write_child] may send the contents of the buffer to the callback of
+    [render_streaming] and clear it, so the closure must only append to the
+    buffer. Use [writer] and [write] to read or truncate the buffer: they never
+    flush it partway.
+
+    {@reasonml[
+      let card = (child: JSX.element): JSX.element =>
+        JSX.sink_writer(64, (sink, buf) => {
+          Buffer.add_string(buf, "<section>");
+          JSX.write_child(sink, child);
+          Buffer.add_string(buf, "</section>");
+        });
+    ]}
+    {@mlx[
+      let card (child : JSX.element) : JSX.element =
+        JSX.sink_writer 64 (fun sink buf ->
+            Buffer.add_string buf "<section>";
+            JSX.write_child sink child;
+            Buffer.add_string buf "</section>")
+    ]} *)
+
+val write_child : sink -> element -> unit
+(** Write a nested element from inside a [sink_writer] closure.
+
+    This is an advanced function used mostly by the PPX for optimized rendering.
+    See [sink_writer]. *)

@@ -325,17 +325,17 @@ JSX.render_to_channel(stdout, <div> {JSX.string("Hello")} </div>);
 JSX.render_to_channel stdout (<div>(JSX.string "Hello")</div>)
 ]}
 
-When your server provides a streaming callback (for example {{!page-dream}Dream} web server), can use [JSX.render_streaming] to stream the HTML chunks directly into the response body. Chunks are emitted incrementally as soon as [chunk_size] bytes (default [4096]) are rendered, so clients start receiving large pages before rendering finishes:
+When your server provides a streaming callback (for example {{!page-dream}Dream} web server), can use [JSX.render_streaming] to stream the HTML chunks directly into the response body. The page is written in chunks of at least [chunk_size] bytes (default [4096]), so clients receive the start of a large page while the rest is still being written. The element is already built at that point: streaming does not make building it faster, and a single text or a hand-written [JSX.writer] is never split. The callback returns [unit]: when your server's write function returns a promise, wait for each write before the next one, as in the {{!page-dream}Dream} example:
 
 {@reasonml[
 JSX.render_streaming(
-  chunk => Dream.write(stream, chunk),
+  print_string,
   <main> <h1> {JSX.string("Streaming")} </h1> </main>,
 );
 ]}
 {@mlx[
 JSX.render_streaming
-  (fun chunk -> Dream.write stream chunk)
+  print_string
   (<main>
      <h1>(JSX.string "Streaming")</h1> </main>)
 ]}

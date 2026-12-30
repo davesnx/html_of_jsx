@@ -222,7 +222,9 @@ type element =
     }
   | List of element list
   | Array of element array
-  | Writer of { size : int; write : Buffer.t -> unit }
+  | Writer of { size : int; write : sink -> Buffer.t -> unit }
+
+and sink = { out : Buffer.t; chunk_size : int; emit : string -> unit }
 
 let string txt = String txt
 let text = string
@@ -235,7 +237,19 @@ let list arr = List arr
 let array arr = Array arr
 let fragment ~(children : element) () = children
 let node tag attributes children = Node { tag; attributes; children }
-let writer size write = Writer { size; write }
+let sink_writer size write = Writer { size; write }
+
+let[@inline always] flush_if_full sink =
+  if Buffer.length sink.out >= sink.chunk_size then (
+    sink.emit (Buffer.contents sink.out);
+    Buffer.clear sink.out
+  )
+
+let writer size write =
+  sink_writer size (fun sink buf ->
+      write buf;
+      flush_if_full sink
+  )
 
 let rec write_attributes out = function
   | [] ->
@@ -244,67 +258,80 @@ let rec write_attributes out = function
       write_attribute out attr;
       write_attributes out rest
 
-let rec write_list out = function
+let rec write_children sink = function
   | [] ->
       ()
   | x :: xs ->
-      write out x;
-      write_list out xs
+      write_child sink x;
+      write_children sink xs
 
-and write out = function
+and write_child sink element =
+  let out = sink.out in
+  match element with
   | Null ->
       ()
   | Writer w ->
-      w.write out
+      flush_if_full sink;
+      w.write sink out
   | List list ->
-      write_list out list
+      write_children sink list
   | Node { tag; attributes; _ } when is_self_closing_tag tag ->
       Buffer.add_char out '<';
       Buffer.add_string out tag;
       write_attributes out attributes;
-      Buffer.add_string out " />"
+      Buffer.add_string out " />";
+      flush_if_full sink
   | Node { tag; attributes; children } ->
       if tag = "html" then Buffer.add_string out "<!DOCTYPE html>";
       Buffer.add_char out '<';
       Buffer.add_string out tag;
       write_attributes out attributes;
       Buffer.add_char out '>';
-      write_list out children;
+      flush_if_full sink;
+      write_children sink children;
       Buffer.add_string out "</";
       Buffer.add_string out tag;
-      Buffer.add_char out '>'
+      Buffer.add_char out '>';
+      flush_if_full sink
   | String text ->
-      escape out text
+      escape out text;
+      flush_if_full sink
   | Unsafe text ->
-      Buffer.add_string out text
+      Buffer.add_string out text;
+      flush_if_full sink
   | Int i ->
-      write_int out i
+      write_int out i;
+      flush_if_full sink
   | Float f ->
-      Buffer.add_string out (Float.to_string f)
+      Buffer.add_string out (Float.to_string f);
+      flush_if_full sink
   | Array arr ->
       for i = 0 to Array.length arr - 1 do
-        write out (Array.unsafe_get arr i)
+        write_child sink (Array.unsafe_get arr i)
       done
+
+let write out element =
+  write_child { out; chunk_size = max_int; emit = ignore } element
 
 (* Writers may render recursively or concurrently. Only a completed render
    can return its buffer to the slot. *)
-let spare_buffer = Atomic.make None
 let max_cached_output = 256 * 1024
 
-let take_buffer size =
+let take_buffer slot size =
   let cached =
     if size <= max_cached_output then
-      Atomic.exchange spare_buffer None
+      Atomic.exchange slot None
     else
       None
   in
-  match cached with Some out -> out | None -> Buffer.create size
+  match cached with Some _ -> cached | None -> Some (Buffer.create size)
 
-let finish_render size out =
+let finish_render slot size spare =
+  let out = Option.get spare in
   let html = Buffer.contents out in
   if size <= max_cached_output && String.length html <= max_cached_output then (
     Buffer.clear out;
-    Atomic.set spare_buffer (Some out)
+    Atomic.set slot spare
   );
   html
 
@@ -353,9 +380,10 @@ let render_buffered hint element =
     | _ ->
         hint
   in
-  let out = take_buffer capacity in
-  write out element;
-  let html = finish_render capacity out in
+  let slot = Spare_slot.get () in
+  let spare = take_buffer slot capacity in
+  write (Option.get spare) element;
+  let html = finish_render slot capacity spare in
   if hint <= max_cached_output then
     update_estimate previous hint (String.length html);
   html
@@ -377,9 +405,10 @@ let render element =
         text
       else
         let size = length + 16 in
-        let out = take_buffer size in
-        escape_loop out text length 0 i;
-        finish_render size out
+        let slot = Spare_slot.get () in
+        let spare = take_buffer slot size in
+        escape_loop (Option.get spare) text length 0 i;
+        finish_render slot size spare
   | Int i ->
       Int.to_string i
   | Float f ->
@@ -399,58 +428,7 @@ let render_streaming ?(chunk_size = 4096) (write_fn : string -> unit) element =
          "JSX.render_streaming: chunk_size must be positive, got %d" chunk_size
       );
   let out = Buffer.create chunk_size in
-  let flush_if_full () =
-    if Buffer.length out >= chunk_size then (
-      write_fn (Buffer.contents out);
-      Buffer.clear out
-    )
-  in
-  (* Mirrors [write], with flush points after leaves and tag boundaries so
-     chunks are emitted as soon as [chunk_size] bytes are available instead
-     of buffering the whole document. *)
-  let rec go element =
-    match element with
-    | Null ->
-        ()
-    | Writer w ->
-        w.write out;
-        flush_if_full ()
-    | List list ->
-        List.iter go list
-    | Array arr ->
-        Array.iter go arr
-    | String text ->
-        escape out text;
-        flush_if_full ()
-    | Unsafe text ->
-        Buffer.add_string out text;
-        flush_if_full ()
-    | Int i ->
-        write_int out i;
-        flush_if_full ()
-    | Float f ->
-        Buffer.add_string out (Float.to_string f);
-        flush_if_full ()
-    | Node { tag; attributes; _ } when is_self_closing_tag tag ->
-        Buffer.add_char out '<';
-        Buffer.add_string out tag;
-        List.iter (write_attribute out) attributes;
-        Buffer.add_string out " />";
-        flush_if_full ()
-    | Node { tag; attributes; children } ->
-        if tag = "html" then Buffer.add_string out "<!DOCTYPE html>";
-        Buffer.add_char out '<';
-        Buffer.add_string out tag;
-        List.iter (write_attribute out) attributes;
-        Buffer.add_char out '>';
-        flush_if_full ();
-        List.iter go children;
-        Buffer.add_string out "</";
-        Buffer.add_string out tag;
-        Buffer.add_char out '>';
-        flush_if_full ()
-  in
-  go element;
+  write_child { out; chunk_size; emit = write_fn } element;
   if Buffer.length out > 0 then write_fn (Buffer.contents out)
 
 module Pretty = struct

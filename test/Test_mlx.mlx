@@ -405,6 +405,88 @@ let pp_dynamic () =
   </body>
 </html>|}
 
+let stream ~chunk_size element =
+  let chunks = ref [] in
+  JSX.render_streaming ~chunk_size
+    (fun chunk -> chunks := chunk :: !chunks)
+    element;
+  List.rev !chunks
+
+let streaming_page () =
+  let row i =
+    <li class_=(string_of_int i)><b>(JSX.int i)</b> <i>"cell"</i></li>
+  in
+  <main><ul>(JSX.list (List.init 100 row))</ul></main>
+
+let streaming_flushes_between_children () =
+  let page = streaming_page () in
+  let chunks = stream ~chunk_size:64 page in
+  assert_string (String.concat "" chunks) (JSX.render page);
+  if List.length chunks < 20 then
+    Alcotest.failf "expected many chunks, got %d" (List.length chunks);
+  List.iteri
+    (fun i chunk ->
+      let length = String.length chunk in
+      if length > 192 || (length < 64 && i < List.length chunks - 1) then
+        Alcotest.failf "chunk %d has %d bytes" i length
+    )
+    chunks
+
+let streaming_flushes_opening_tags () =
+  let rec nest depth =
+    if depth = 0 then
+      JSX.null
+    else
+      <div class_=(string_of_int depth)>(nest (depth - 1))</div>
+  in
+  let page = nest 100 in
+  let chunks = stream ~chunk_size:64 page in
+  assert_string (String.concat "" chunks) (JSX.render page);
+  if List.length chunks < 10 then
+    Alcotest.failf "expected many chunks, got %d" (List.length chunks);
+  List.iteri
+    (fun i chunk ->
+      if String.length chunk > 128 && i < List.length chunks - 1 then
+        Alcotest.failf "chunk %d has %d bytes" i (String.length chunk)
+    )
+    chunks
+
+let streaming_flushes_after_writer () =
+  let text = String.make 100 'x' in
+  let writer = JSX.writer 100 (fun buf -> Buffer.add_string buf text) in
+  Alcotest.(check (list string))
+    "chunks" [ text; text ]
+    (stream ~chunk_size:64 (JSX.list [ writer; JSX.unsafe text ]))
+
+let streaming_keeps_writer_buffer () =
+  let writer =
+    JSX.writer 16 (fun buf ->
+        Buffer.add_string buf "kept";
+        let start = Buffer.length buf in
+        JSX.write buf (streaming_page ());
+        Buffer.truncate buf start
+    )
+  in
+  let page = <main>(streaming_page ()) writer (streaming_page ())</main> in
+  assert_string (String.concat "" (stream ~chunk_size:64 page)) (JSX.render page)
+
+let streaming_reentrant () =
+  let page = streaming_page () in
+  let expected = JSX.render page in
+  let out = Buffer.create 1024 in
+  JSX.render_streaming ~chunk_size:64
+    (fun chunk ->
+      assert_string (String.concat "" (stream ~chunk_size:100 page)) expected;
+      assert_string (JSX.render page) expected;
+      Buffer.add_string out chunk
+    )
+    page;
+  assert_string (Buffer.contents out) expected;
+  Alcotest.check_raises "callback exception" Exit (fun () ->
+      JSX.render_streaming ~chunk_size:64 (fun _ -> raise Exit) page
+  );
+  assert_string (String.concat "" (stream ~chunk_size:64 page)) expected
+
 let tests =
   ( "Test with mlx",
     [
@@ -446,6 +528,12 @@ let tests =
       test "nonliteral_format_order" nonliteral_format_order;
       test "conditional_string_attribute" conditional_string_attribute;
       test "local_write" local_write;
+      test "streaming_flushes_between_children"
+        streaming_flushes_between_children;
+      test "streaming_flushes_opening_tags" streaming_flushes_opening_tags;
+      test "streaming_flushes_after_writer" streaming_flushes_after_writer;
+      test "streaming_keeps_writer_buffer" streaming_keeps_writer_buffer;
+      test "streaming_reentrant" streaming_reentrant;
       test "component_inside_literal_element" component_inside_literal_element;
       test "fragment_with_list_tail" fragment_with_list_tail;
       test "fragment_empty" fragment_empty;
