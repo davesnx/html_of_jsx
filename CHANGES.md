@@ -7,6 +7,7 @@
 - Benchmarks: add `bench/vs` (`make bench-vs`), which compares render speed with TyXML and pure-html on the same pages, as build + render and as render only (@davesnx)
 - Expose `JSX.is_self_closing_tag`; the PPX now uses it instead of its own copy of the void-tag list (@davesnx)
 - Remove code comments that repeat the code, are out of date, or excuse a workaround; the workarounds are tracked in #61, #62, #63 and #64 (@davesnx)
+- `JSX.render` keeps one spare buffer per domain on OCaml 5 instead of one for the whole process, so domains that render in parallel no longer compete for it. Each domain can retain one buffer of up to 512 KiB (@davesnx)
 
 ## 0.1.2
 
