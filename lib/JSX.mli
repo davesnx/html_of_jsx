@@ -40,28 +40,37 @@ val pp : ?width:int -> element -> string
     text, so [<p>Hello <b>world</b>!</p>] keeps the same visible text at any
     width.
 
+    Markup compiled by the ppx and markup passed to [unsafe] look the same to
+    [pp], so it formats both by reading the HTML back. HTML that it does not
+    fully understand, such as comments, unquoted attribute values or unbalanced
+    tags, is printed unchanged together with the compiled markup around it.
+    Newlines in text read back this way are not indented.
+
     Raises [Invalid_argument] when an attribute name is invalid, like [render].
 
     {@reasonml[
-      let html: string = JSX.pp(
+      let element =
         <div>
           <h1> {JSX.string("Hello, World!")} </h1>
-        </div>
-      );
+        </div>;
 
-      Printf.printf("%s", html);
+      print_endline(JSX.pp(element));
+      /* <div><h1>Hello, World!</h1></div> */
+
+      print_endline(JSX.pp(~width=30, element));
       /* <div>
            <h1>Hello, World!</h1>
          </div> */
     ]}
     {@mlx[
-      let html: string = JSX.pp (
+      let element =
         <div>
           <h1>(JSX.string "Hello, World!")</h1>
         </div>
-      )
-
-      Printf.printf "%s" html
+      in
+      print_endline (JSX.pp element);
+      (* <div><h1>Hello, World!</h1></div> *)
+      print_endline (JSX.pp ~width:30 element)
       (* <div>
            <h1>Hello, World!</h1>
          </div> *)

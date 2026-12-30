@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix `JSX.pp` returning one line for markup compiled by the PPX: it now breaks and indents elements that do not fit in `width`. HTML passed to `JSX.unsafe` is formatted too when `pp` can read all of it, and printed unchanged otherwise (@davesnx)
 - PPX: add the `-alpinejs` flag, which enables Alpine.js directives (`x_data`, `x_show`, `x_model`, ...) and `x_on_<event>` and `x_bind_<attribute>` for common events and attributes, rendered as `x-on:<event>` and `x-bind:<attribute>` (@davesnx)
 - Restore the `doc` field in `html_of_jsx.opam`, pointing at the docs site (#64, @davesnx)
 - Benchmarks: add `bench/vs` (`make bench-vs`), which compares render speed with TyXML and pure-html on the same pages, as build + render and as render only (@davesnx)
