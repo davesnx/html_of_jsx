@@ -28,9 +28,11 @@ let is_verbatim_tag = function
 let is_inline_tag = function
   | "a"
   | "abbr"
+  | "acronym"
   | "b"
   | "bdi"
   | "bdo"
+  | "big"
   | "br"
   | "button"
   | "cite"
@@ -40,14 +42,17 @@ let is_inline_tag = function
   | "dfn"
   | "em"
   | "embed"
+  | "font"
   | "i"
   | "img"
   | "input"
   | "ins"
   | "kbd"
   | "label"
+  | "map"
   | "mark"
   | "meter"
+  | "nobr"
   | "object"
   | "output"
   | "picture"
@@ -60,12 +65,14 @@ let is_inline_tag = function
   | "slot"
   | "small"
   | "span"
+  | "strike"
   | "strong"
   | "sub"
   | "sup"
   | "textarea"
   | "time"
   | "tspan"
+  | "tt"
   | "u"
   | "var"
   | "wbr" ->
@@ -694,6 +701,13 @@ module Pretty = struct
       )
       (String.split_on_char '<' html)
 
+  let ends_inside_tag html =
+    match String.rindex_opt html '<' with
+    | None ->
+        false
+    | Some i ->
+        not (String.contains_from html i '>')
+
   let parse s =
     let length = String.length s in
     let slice start stop = String.sub s start (stop - start) in
@@ -844,7 +858,7 @@ let pp ?(width = 80) element =
         trees
     | Some [] ->
         [ Text_run empty ]
-    | None when mentions_verbatim_tag html ->
+    | None when mentions_verbatim_tag html || ends_inside_tag html ->
         [ Split_verbatim (raw html) ]
     | None ->
         [ Text_run (raw html) ]

@@ -715,6 +715,19 @@ let unsafe_split_pre_is_unchanged =
     (fun el -> assert_string (JSX.pp ~width:0 el) (JSX.render el))
     [ JSX.list pieces; JSX.node "section" [] [ JSX.list pieces ] ]
 
+let unsafe_split_inside_a_tag_is_unchanged =
+  test "unsafe_split_inside_a_tag_is_unchanged" @@ fun () ->
+  List.iter
+    (fun pieces ->
+      let el = JSX.list (List.map JSX.unsafe pieces) in
+      assert_string (JSX.pp ~width:0 el) (JSX.render el)
+    )
+    [
+      [ "<text"; "area>"; "<div><p>x</p></div>"; "</textarea>" ];
+      [ "<"; "pre>"; "<div><p>x</p></div>"; "</pre>" ];
+      [ "<a title=\""; "<div><p>x</p></div>"; "\">y</a>" ];
+    ]
+
 let unreadable_unsafe_keeps_node_siblings_formatted =
   test "unreadable_unsafe_keeps_node_siblings_formatted" @@ fun () ->
   assert_string
@@ -750,6 +763,17 @@ let no_space_around_inline_level_elements =
   </p>
   <p>a<picture><source><img></picture>b</p>
 </div>|}
+
+let no_space_around_less_common_inline_elements =
+  test "no_space_around_less_common_inline_elements" @@ fun () ->
+  List.iter
+    (fun tag ->
+      let line = Printf.sprintf "<%s><i>one</i></%s><span>two</span>" tag tag in
+      assert_string
+        (JSX.pp ~width:20 (JSX.unsafe ("<p>" ^ line ^ "</p>")))
+        ("<p>\n  " ^ line ^ "\n</p>")
+    )
+    [ "acronym"; "big"; "font"; "map"; "nobr"; "strike"; "tt" ]
 
 let deeply_nested_single_child =
   test "deeply_nested_single_child" @@ fun () ->
@@ -945,8 +969,10 @@ let tests =
       unsafe_well_formed_is_formatted;
       unsafe_not_understood_is_unchanged;
       unsafe_split_pre_is_unchanged;
+      unsafe_split_inside_a_tag_is_unchanged;
       unreadable_unsafe_keeps_node_siblings_formatted;
       no_space_around_inline_level_elements;
+      no_space_around_less_common_inline_elements;
       deeply_nested_single_child;
       deeply_nested_single_child_breaks;
       only_null_children;
