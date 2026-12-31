@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798721878837,
+  "lastUpdate": 1798740520249,
   "repoUrl": "https://github.com/davesnx/html_of_jsx",
   "entries": {
     "html_of_jsx Benchmarks": [
@@ -6409,6 +6409,110 @@ window.BENCHMARK_DATA = {
           {
             "name": "escape (4 KiB then &, reused buffer)",
             "value": 577548.09,
+            "unit": "ops/sec"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "dsnxmoreno@gmail.com",
+            "name": "David Sancho",
+            "username": "davesnx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "183bca3e7b5cf2f82939aa9f0da8c9af1c39803e",
+          "message": "Reuse a spare buffer in JSX.render_to_channel (#78)",
+          "timestamp": "2026-12-31T18:57:37+01:00",
+          "tree_id": "2da8792c8e156983c81572c4fbc41a6e1cbbdabd",
+          "url": "https://github.com/davesnx/html_of_jsx/commit/183bca3e7b5cf2f82939aa9f0da8c9af1c39803e"
+        },
+        "date": 1798740519148,
+        "tool": "customBiggerIsBetter",
+        "benches": [
+          {
+            "name": "Trivial (static)",
+            "value": 545647231.13,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Formatted text",
+            "value": 11375850.68,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Dashboard",
+            "value": 109742.95,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Blog (50 comments)",
+            "value": 28434.26,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Table (100 rows)",
+            "value": 11134.88,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Table (100 rows, prebuilt writer)",
+            "value": 19596.44,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "E-commerce",
+            "value": 10088.52,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Form",
+            "value": 109473.59,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Deep tree (50)",
+            "value": 29322,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Wide tree (100)",
+            "value": 11769.67,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Shallow tree",
+            "value": 218215.15,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "Props heavy",
+            "value": 10044.89,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "escape (clean)",
+            "value": 30446418.38,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "escape (dirty)",
+            "value": 7109662.5,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "escape (4 KiB clean, reused buffer)",
+            "value": 651522.1,
+            "unit": "ops/sec"
+          },
+          {
+            "name": "escape (4 KiB then &, reused buffer)",
+            "value": 646589.19,
             "unit": "ops/sec"
           }
         ]
