@@ -726,6 +726,8 @@ let unsafe_split_inside_a_tag_is_unchanged =
       [ "<text"; "area>"; "<div><p>x</p></div>"; "</textarea>" ];
       [ "<"; "pre>"; "<div><p>x</p></div>"; "</pre>" ];
       [ "<a title=\""; "<div><p>x</p></div>"; "\">y</a>" ];
+      [ "<a title=\">"; "<div><p>x</p></div>"; "\">y</a>" ];
+      [ "<a title='<b>"; "<div><p>x</p></div>"; "'>y</a>" ];
     ]
 
 let unreadable_unsafe_keeps_node_siblings_formatted =

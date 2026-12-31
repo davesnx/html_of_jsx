@@ -702,11 +702,31 @@ module Pretty = struct
       (String.split_on_char '<' html)
 
   let ends_inside_tag html =
-    match String.rindex_opt html '<' with
-    | None ->
-        false
-    | Some i ->
-        not (String.contains_from html i '>')
+    let length = String.length html in
+    let rec outside i =
+      match String.index_from_opt html i '<' with
+      | None ->
+          false
+      | Some i ->
+          inside (i + 1)
+    and inside i =
+      if i >= length then
+        true
+      else
+        match html.[i] with
+        | '>' ->
+            outside (i + 1)
+        | ('"' | '\'') as quote when html.[i - 1] = '=' -> (
+            match String.index_from_opt html (i + 1) quote with
+            | None ->
+                true
+            | Some i ->
+                inside (i + 1)
+          )
+        | _ ->
+            inside (i + 1)
+    in
+    outside 0
 
   let parse s =
     let length = String.length s in
