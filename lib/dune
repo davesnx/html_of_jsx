@@ -9,7 +9,7 @@
   (with-stdout-to
    spare_slot.ml
    (echo
-    "let key : Buffer.t option Atomic.t Domain.DLS.key =\n  Domain.DLS.new_key (fun () -> Atomic.make None)\n\nlet get () = Domain.DLS.get key\n"))))
+    "let create () : Buffer.t option Atomic.t Domain.DLS.key =\n  Domain.DLS.new_key (fun () -> Atomic.make None)\n\nlet get = Domain.DLS.get\n"))))
 
 (rule
  (enabled_if
@@ -18,4 +18,4 @@
   (with-stdout-to
    spare_slot.ml
    (echo
-    "let slot : Buffer.t option Atomic.t = Atomic.make None\nlet get () = slot\n"))))
+    "let create () : Buffer.t option Atomic.t = Atomic.make None\nlet get slot = slot\n"))))

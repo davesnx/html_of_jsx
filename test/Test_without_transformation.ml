@@ -345,6 +345,48 @@ let render_repeated_large_writer =
   if check_allocated small "small" >= length then
     Alcotest.fail "stale large size estimate"
 
+let render_to_channel_reuses_buffer =
+  test "render_to_channel_reuses_buffer" @@ fun () ->
+  let text = JSX.string (String.make 1024 'a') in
+  let page = JSX.list (List.init 64 (fun _ -> text)) in
+  let expected = JSX.render page in
+  let path = Filename.temp_file "render_to_channel" ".html" in
+  Fun.protect
+    ~finally:(fun () -> Sys.remove path)
+    (fun () ->
+      let allocated =
+        Out_channel.with_open_bin path (fun channel ->
+            JSX.render_to_channel channel page;
+            let before = Gc.allocated_bytes () in
+            JSX.render_to_channel channel page;
+            Gc.allocated_bytes () -. before
+        )
+      in
+      assert_string
+        (In_channel.with_open_bin path In_channel.input_all)
+        (expected ^ expected);
+      if allocated >= float_of_int (String.length expected) then
+        Alcotest.failf "expected a reused buffer, allocated %.0f bytes"
+          allocated
+    )
+
+let large_channel_page_keeps_render_buffer =
+  test "large_channel_page_keeps_render_buffer" @@ fun () ->
+  let text = JSX.string (String.make 1024 'a') in
+  let page kilobytes = JSX.list (List.init kilobytes (fun _ -> text)) in
+  let small = page 100 in
+  let large = page 300 in
+  Out_channel.with_open_bin Filename.null @@ fun channel ->
+  for _ = 1 to 3 do
+    ignore (JSX.render small);
+    JSX.render_to_channel channel large
+  done;
+  let before = Gc.allocated_bytes () in
+  let length = String.length (JSX.render small) in
+  let allocated = Gc.allocated_bytes () -. before in
+  if allocated > 1.5 *. float_of_int length then
+    Alcotest.failf "expected only the output, allocated %.0f bytes" allocated
+
 let render_int_child =
   test "render_int_child" @@ fun () ->
   let check n =
@@ -395,6 +437,8 @@ let tests =
       render_nested_writer;
       render_after_writer_exception;
       render_repeated_large_writer;
+      render_to_channel_reuses_buffer;
+      large_channel_page_keeps_render_buffer;
       render_int_child;
       render_int_attribute;
     ]
