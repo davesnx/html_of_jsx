@@ -14,6 +14,7 @@
 - PPX: emit the value list of an enumerated attribute (`role`, `type_`, `target`, ...) once per file instead of at every use with a dynamic value; a file with 300 dynamic `role` attributes compiles about 10x faster and its machine code is about 5x smaller (@davesnx)
 - PPX: build the attribute index only for the tags a file uses, which saves about 6 ms for every file with attributes (@davesnx)
 - `JSX.render` keeps one spare buffer per domain on OCaml 5 instead of one for the whole process, so domains that render in parallel no longer compete for it. Each domain can retain one buffer of up to 512 KiB (@davesnx)
+- `JSX.render_to_channel` keeps its own spare buffer instead of growing a new one on every call, so the benchmark pages are built and written 1.3x to 2.6x faster; pages over 256 KiB still get a new one. Each domain that uses it can retain one more buffer of up to 512 KiB (@davesnx)
 
 ## 0.1.2
 

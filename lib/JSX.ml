@@ -323,6 +323,8 @@ let write out element =
 (* Writers may render recursively or concurrently. Only a completed render
    can return its buffer to the slot. *)
 let max_cached_output = 256 * 1024
+let render_spare = Spare_slot.create ()
+let channel_spare = Spare_slot.create ()
 
 let take_buffer slot size =
   let cached =
@@ -387,7 +389,7 @@ let render_buffered hint element =
     | _ ->
         hint
   in
-  let slot = Spare_slot.get () in
+  let slot = Spare_slot.get render_spare in
   let spare = take_buffer slot capacity in
   write (Option.get spare) element;
   let html = finish_render slot capacity spare in
@@ -412,7 +414,7 @@ let render element =
         text
       else
         let size = length + 16 in
-        let slot = Spare_slot.get () in
+        let slot = Spare_slot.get render_spare in
         let spare = take_buffer slot size in
         escape_loop (Option.get spare) text length 0 i;
         finish_render slot size spare
@@ -424,9 +426,15 @@ let render element =
       render_buffered 256 element
 
 let render_to_channel (chan : out_channel) element =
-  let out = Buffer.create 256 in
+  let slot = Spare_slot.get channel_spare in
+  let spare = take_buffer slot 256 in
+  let out = Option.get spare in
   write out element;
-  Buffer.output_buffer chan out
+  Buffer.output_buffer chan out;
+  if Buffer.length out <= max_cached_output then (
+    Buffer.clear out;
+    Atomic.set slot spare
+  )
 
 let render_streaming ?(chunk_size = 4096) (write_fn : string -> unit) element =
   if chunk_size <= 0 then
