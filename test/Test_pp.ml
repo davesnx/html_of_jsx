@@ -668,7 +668,114 @@ let writer_pre_keeps_content =
   let writer = JSX.writer 0 (fun buf -> Buffer.add_string buf pre) in
   assert_string
     (JSX.pp ~width:10 (JSX.node "div" [] [ JSX.node "section" [] [ writer ] ]))
-    ("<div>\n  <section>" ^ pre ^ "</section>\n</div>")
+    ("<div>\n  <section>\n    " ^ pre ^ "\n  </section>\n</div>")
+
+let unsafe_well_formed_is_formatted =
+  test "unsafe_well_formed_is_formatted" @@ fun () ->
+  assert_string
+    (JSX.pp ~width:20
+       (JSX.unsafe
+          {|<div title='a > b'><svg><path d="M0"/><g></g></svg><hr><SCRIPT>if (a<b) "</p>"</SCRIPT></div>|}
+       )
+    )
+    {|<div title='a > b'>
+  <svg>
+    <path d="M0"/>
+    <g></g>
+  </svg>
+  <hr>
+  <SCRIPT>if (a<b) "</p>"</SCRIPT>
+</div>|}
+
+let unsafe_not_understood_is_unchanged =
+  test "unsafe_not_understood_is_unchanged" @@ fun () ->
+  List.iter
+    (fun html -> assert_string (JSX.pp ~width:0 (JSX.unsafe html)) html)
+    [
+      "<ul><li>one<li>two</ul>";
+      "<div><p>one</p>";
+      "<p>one</p></div>";
+      "<div><p>one</div></p>";
+      "<div><!-- <p> --><p>one</p></div>";
+      "<div><p class=a>one</p></div>";
+      "<div><p title=\"a>one</p></div>";
+      "<div><p/>one</div>";
+      "<div><p>1 < 2</p></div>";
+      "<div><script>\"<!--<script></script>\"</script></div>";
+      "<div><p>one</p></div";
+      "<div><p>one</p><";
+    ]
+
+let unsafe_split_pre_is_unchanged =
+  test "unsafe_split_pre_is_unchanged" @@ fun () ->
+  let content = "<div><p>one</p><p>two</p></div>" in
+  let writer = JSX.writer 0 (fun buf -> Buffer.add_string buf content) in
+  let pieces = [ JSX.unsafe "<pre>"; writer; JSX.unsafe "</pre>" ] in
+  List.iter
+    (fun el -> assert_string (JSX.pp ~width:0 el) (JSX.render el))
+    [ JSX.list pieces; JSX.node "section" [] [ JSX.list pieces ] ]
+
+let unsafe_split_inside_a_tag_is_unchanged =
+  test "unsafe_split_inside_a_tag_is_unchanged" @@ fun () ->
+  List.iter
+    (fun pieces ->
+      let el = JSX.list (List.map JSX.unsafe pieces) in
+      assert_string (JSX.pp ~width:0 el) (JSX.render el)
+    )
+    [
+      [ "<text"; "area>"; "<div><p>x</p></div>"; "</textarea>" ];
+      [ "<"; "pre>"; "<div><p>x</p></div>"; "</pre>" ];
+      [ "<a title=\""; "<div><p>x</p></div>"; "\">y</a>" ];
+      [ "<a title=\">"; "<div><p>x</p></div>"; "\">y</a>" ];
+      [ "<a title='<b>"; "<div><p>x</p></div>"; "'>y</a>" ];
+    ]
+
+let unreadable_unsafe_keeps_node_siblings_formatted =
+  test "unreadable_unsafe_keeps_node_siblings_formatted" @@ fun () ->
+  assert_string
+    (JSX.pp ~width:20
+       (JSX.node "body" []
+          [
+            JSX.unsafe "<!-- c -->";
+            JSX.node "ul" []
+              [
+                JSX.node "li" [] [ JSX.string "one" ];
+                JSX.node "li" [] [ JSX.string "two" ];
+              ];
+          ]
+       )
+    )
+    {|<body><!-- c --><ul>
+  <li>one</li>
+  <li>two</li>
+</ul></body>|}
+
+let no_space_around_inline_level_elements =
+  test "no_space_around_inline_level_elements" @@ fun () ->
+  assert_string
+    (JSX.pp ~width:20
+       (JSX.unsafe
+          "<div><svg></svg><span>Save</span><p><tspan>a</tspan><tspan>b</tspan></p><p>a<picture><source><img></picture>b</p></div>"
+       )
+    )
+    {|<div>
+  <svg></svg><span>Save</span>
+  <p>
+    <tspan>a</tspan><tspan>b</tspan>
+  </p>
+  <p>a<picture><source><img></picture>b</p>
+</div>|}
+
+let no_space_around_less_common_inline_elements =
+  test "no_space_around_less_common_inline_elements" @@ fun () ->
+  List.iter
+    (fun tag ->
+      let line = Printf.sprintf "<%s><i>one</i></%s><span>two</span>" tag tag in
+      assert_string
+        (JSX.pp ~width:20 (JSX.unsafe ("<p>" ^ line ^ "</p>")))
+        ("<p>\n  " ^ line ^ "\n</p>")
+    )
+    [ "acronym"; "big"; "font"; "map"; "nobr"; "strike"; "tt" ]
 
 let deeply_nested_single_child =
   test "deeply_nested_single_child" @@ fun () ->
@@ -861,6 +968,13 @@ let tests =
       unsafe_with_newlines;
       unsafe_multiline_style;
       writer_pre_keeps_content;
+      unsafe_well_formed_is_formatted;
+      unsafe_not_understood_is_unchanged;
+      unsafe_split_pre_is_unchanged;
+      unsafe_split_inside_a_tag_is_unchanged;
+      unreadable_unsafe_keeps_node_siblings_formatted;
+      no_space_around_inline_level_elements;
+      no_space_around_less_common_inline_elements;
       deeply_nested_single_child;
       deeply_nested_single_child_breaks;
       only_null_children;

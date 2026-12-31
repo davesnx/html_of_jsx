@@ -364,6 +364,47 @@ let fragment_spread_escapes () =
   let xs = [ JSX.string "<&>" ] in
   assert_string (JSX.render (<>...xs</>)) "&lt;&amp;&gt;"
 
+let pp_static () =
+  assert_string
+    (JSX.pp
+       <ul class_="menu">
+         <li><a href="/one">"The first entry of the menu"</a></li>
+         <li><a href="/two">"The second entry of the menu"</a></li>
+       </ul>
+    )
+    {|<ul class="menu">
+  <li><a href="/one">The first entry of the menu</a></li>
+  <li><a href="/two">The second entry of the menu</a></li>
+</ul>|}
+
+let pp_dynamic () =
+  let title = "a < b & c" in
+  let items = List.map (fun item -> <li>(JSX.string item)</li>) [ "1"; "2" ] in
+  let page =
+    <html>
+      <body>
+        <h1 title>(JSX.string title)</h1>
+        <p>"Hello " <b>(JSX.string title)</b> "!"</p>
+        <ul>(JSX.list items)</ul>
+        <pre>(JSX.string "x\n  y")</pre>
+      </body>
+    </html>
+  in
+  assert_string (JSX.pp ~width:20 page)
+    {|<!DOCTYPE html>
+<html>
+  <body>
+    <h1 title="a &lt; b &amp; c">a &lt; b &amp; c</h1>
+    <p>Hello <b>a &lt; b &amp; c</b>!</p>
+    <ul>
+      <li>1</li>
+      <li>2</li>
+    </ul>
+    <pre>x
+  y</pre>
+  </body>
+</html>|}
+
 let stream ~chunk_size element =
   let chunks = ref [] in
   JSX.render_streaming ~chunk_size
@@ -507,5 +548,7 @@ let tests =
       test "fragment_spread_in_element" fragment_spread_in_element;
       test "fragment_spread_unit_call" fragment_spread_unit_call;
       test "fragment_spread_escapes" fragment_spread_escapes;
+      test "pp_static" pp_static;
+      test "pp_dynamic" pp_dynamic;
     ]
   )

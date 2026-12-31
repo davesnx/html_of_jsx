@@ -28,9 +28,11 @@ let is_verbatim_tag = function
 let is_inline_tag = function
   | "a"
   | "abbr"
+  | "acronym"
   | "b"
   | "bdi"
   | "bdo"
+  | "big"
   | "br"
   | "button"
   | "cite"
@@ -40,27 +42,37 @@ let is_inline_tag = function
   | "dfn"
   | "em"
   | "embed"
+  | "font"
   | "i"
   | "img"
   | "input"
   | "ins"
   | "kbd"
   | "label"
+  | "map"
   | "mark"
   | "meter"
+  | "nobr"
+  | "object"
   | "output"
+  | "picture"
   | "progress"
   | "q"
+  | "ruby"
   | "s"
   | "samp"
   | "select"
+  | "slot"
   | "small"
   | "span"
+  | "strike"
   | "strong"
   | "sub"
   | "sup"
   | "textarea"
   | "time"
+  | "tspan"
+  | "tt"
   | "u"
   | "var"
   | "wbr" ->
@@ -600,150 +612,373 @@ module Pretty = struct
           layout := rest
     done;
     Buffer.contents out
+
+  let is_inline_level tag =
+    match String.lowercase_ascii tag with
+    | "audio" | "canvas" | "iframe" | "math" | "noscript" | "svg" | "video" ->
+        true
+    | tag ->
+        is_inline_tag tag
+
+  type tree =
+    | Text_run of doc
+    | Split_verbatim of doc
+    | Atom of { inline : bool; doc : doc }
+    | Block of { tag : string; open_tag : doc; children : tree list }
+    | Doctype
+
+  type open_element = {
+    name : string;
+    start : int;
+    content_start : int;
+    outer : tree list;
+  }
+
+  let doctype = "<!DOCTYPE html>"
+
+  let has_raw_content = function
+    | "script"
+    | "style"
+    | "textarea"
+    | "title"
+    | "iframe"
+    | "noembed"
+    | "noframes" ->
+        true
+    | _ ->
+        false
+
+  let is_unsupported_tag = function
+    | "plaintext" | "xmp" | "listing" ->
+        true
+    | _ ->
+        false
+
+  let is_space = function
+    | ' ' | '\t' | '\n' | '\r' | '\012' ->
+        true
+    | _ ->
+        false
+
+  let is_attribute_name_char = function
+    | '\000' .. ' ' | '\127' | '"' | '\'' | '>' | '/' | '=' ->
+        false
+    | _ ->
+        true
+
+  let is_letter = function 'a' .. 'z' | 'A' .. 'Z' -> true | _ -> false
+
+  let is_tag_name_char = function
+    | '0' .. '9' | '-' | '_' | ':' | '.' ->
+        true
+    | c ->
+        is_letter c
+
+  let rec is_svg_content = function
+    | [] ->
+        false
+    | { name; _ } :: rest -> (
+        match String.lowercase_ascii name with
+        | "svg" ->
+            true
+        | "foreignobject" | "desc" | "title" ->
+            false
+        | _ ->
+            is_svg_content rest
+      )
+
+  let mentions_verbatim_tag html =
+    List.exists
+      (fun part ->
+        let length = String.length part in
+        let rec name_end i =
+          if i < length && is_tag_name_char part.[i] then
+            name_end (i + 1)
+          else
+            i
+        in
+        is_verbatim_tag (String.lowercase_ascii (String.sub part 0 (name_end 0)))
+      )
+      (String.split_on_char '<' html)
+
+  let ends_inside_tag html =
+    let length = String.length html in
+    let rec outside i =
+      match String.index_from_opt html i '<' with
+      | None ->
+          false
+      | Some i ->
+          inside (i + 1)
+    and inside i =
+      if i >= length then
+        true
+      else
+        match html.[i] with
+        | '>' ->
+            outside (i + 1)
+        | ('"' | '\'') as quote when html.[i - 1] = '=' -> (
+            match String.index_from_opt html (i + 1) quote with
+            | None ->
+                true
+            | Some i ->
+                inside (i + 1)
+          )
+        | _ ->
+            inside (i + 1)
+    in
+    outside 0
+
+  let parse s =
+    let length = String.length s in
+    let slice start stop = String.sub s start (stop - start) in
+    let starts_with prefix i =
+      let n = String.length prefix in
+      i + n <= length && String.sub s i n = prefix
+    in
+    let rec skip accepts i =
+      if i < length && accepts s.[i] then
+        skip accepts (i + 1)
+      else
+        i
+    in
+    let rec tag_end i =
+      let j = skip is_space i in
+      if starts_with ">" j then
+        Some (j + 1, false)
+      else if starts_with "/>" j then
+        Some (j + 2, true)
+      else
+        let name_end = skip is_attribute_name_char j in
+        if j = i || name_end = j then
+          None
+        else if starts_with "=\"" name_end || starts_with "='" name_end then
+          Option.bind
+            (String.index_from_opt s (name_end + 2) s.[name_end + 1])
+            (fun quote -> tag_end (quote + 1))
+        else if starts_with "=" name_end then
+          None
+        else
+          tag_end name_end
+    in
+    let rec raw_content_end name i =
+      match String.index_from_opt s i '<' with
+      | None ->
+          None
+      | Some j ->
+          let close = "</" ^ name in
+          let n = String.length close in
+          if starts_with (close ^ ">") j then
+            Some (j + n + 1)
+          else if
+            starts_with "<!--" j
+            || j + n <= length
+               && String.lowercase_ascii (String.sub s j n)
+                  = String.lowercase_ascii close
+          then
+            None
+          else
+            raw_content_end name (j + 1)
+    in
+    let atom tag start stop =
+      Atom { inline = is_inline_level tag; doc = raw (slice start stop) }
+    in
+    let rec content i siblings stack =
+      if i = length then
+        if stack = [] then
+          Some (List.rev siblings)
+        else
+          None
+      else if s.[i] <> '<' then
+        let stop =
+          Option.value (String.index_from_opt s i '<') ~default:length
+        in
+        content stop (Text_run (raw (slice i stop)) :: siblings) stack
+      else if starts_with "</" i then
+        close i siblings stack
+      else if starts_with (doctype ^ "<html") i then
+        content (i + String.length doctype) (Doctype :: siblings) stack
+      else
+        open_ i siblings stack
+    and close i children = function
+      | { name; start; content_start; outer } :: stack
+        when starts_with ("</" ^ name ^ ">") i ->
+          let stop = i + String.length name + 3 in
+          let tag = String.lowercase_ascii name in
+          let tree =
+            if is_inline_tag tag || is_verbatim_tag tag then
+              atom tag start stop
+            else
+              Block
+                {
+                  tag = name;
+                  open_tag = text (slice start content_start);
+                  children = List.rev children;
+                }
+          in
+          content stop (tree :: outer) stack
+      | _ ->
+          None
+    and open_ start siblings stack =
+      let name_end = skip is_tag_name_char (start + 1) in
+      let name = slice (start + 1) name_end in
+      let tag = String.lowercase_ascii name in
+      if name = "" || (not (is_letter name.[0])) || is_unsupported_tag tag then
+        None
+      else
+        match tag_end name_end with
+        | None ->
+            None
+        | Some (stop, self_closed) ->
+            if
+              is_self_closing_tag tag
+              || (self_closed && (tag = "svg" || is_svg_content stack))
+            then
+              content stop (atom tag start stop :: siblings) stack
+            else if self_closed then
+              None
+            else if has_raw_content tag then
+              Option.bind (raw_content_end name stop) (fun stop ->
+                  content stop (atom tag start stop :: siblings) stack
+              )
+            else
+              content stop []
+                ({ name; start; content_start = stop; outer = siblings }
+                :: stack
+                )
+    in
+    content 0 [] []
 end
 
 let pp ?(width = 80) element =
   let open Pretty in
   let map_docs f values = List.rev (List.rev_map f values) in
-  let separate separator = function
-    | [] ->
-        []
-    | doc :: docs ->
-        List.fold_left
-          (fun result doc -> doc :: separator :: result)
-          [ doc ] docs
-        |> List.rev
-  in
   let escape_to_string s =
     let buf = Buffer.create (String.length s) in
     escape buf s;
     Buffer.contents buf
   in
   let text_with_newlines s =
-    concat (separate hard_line (map_docs text (String.split_on_char '\n' s)))
-  in
-  let is_text_like = function
-    | String _ | Int _ | Float _ | Unsafe _ | Null | Writer _ ->
-        true
-    | Node _ | List _ | Array _ ->
-        false
-  in
-  let doc_of_attribute (attr : attribute) =
-    check_attribute_name (fst attr);
-    match attr with
-    | _, `Bool false ->
-        empty
-    | name, `Bool true ->
-        text (" " ^ name)
-    | name, `String value ->
-        text (" " ^ name ^ "=\"" ^ escape_to_string value ^ "\"")
-    | name, `Int value ->
-        text (" " ^ name ^ "=\"" ^ Int.to_string value ^ "\"")
-    | name, `Float value ->
-        text (" " ^ name ^ "=\"" ^ Float.to_string value ^ "\"")
-  in
-  let doc_of_attributes attrs = concat (map_docs doc_of_attribute attrs) in
-  let rec has_text_content = function
-    | Null | Node _ ->
-        false
-    | String _ | Int _ | Float _ | Unsafe _ | Writer _ ->
-        true
-    | List elements ->
-        List.exists has_text_content elements
-    | Array arr ->
-        Array.exists has_text_content arr
-  in
-  let rec is_inline_content = function
-    | Null ->
-        false
-    | Node { tag; _ } ->
-        is_inline_tag tag
-    | String _ | Int _ | Float _ | Unsafe _ | Writer _ ->
-        true
-    | List elements ->
-        List.exists is_inline_content elements
-    | Array arr ->
-        Array.exists is_inline_content arr
-  in
-  let rec doc_of = function
-    | Null ->
-        empty
-    | String s ->
-        text_with_newlines (escape_to_string s)
-    | Int i ->
-        text (Int.to_string i)
-    | Float f ->
-        text (Float.to_string f)
-    | Unsafe s ->
-        raw s
-    | Writer _ as w ->
-        raw (render w)
-    | List elements ->
-        doc_of_children elements
-    | Array arr ->
-        doc_of_children (Array.to_list arr)
-    | Node { tag; _ } as element when is_verbatim_tag tag || is_inline_tag tag
-      ->
-        raw (render element)
-    | Node { tag; attributes; _ } when is_self_closing_tag tag ->
-        concat [ text ("<" ^ tag); doc_of_attributes attributes; text " />" ]
-    | Node { tag; attributes; children } -> (
-        let prefix =
-          if tag = "html" then
-            concat [ text "<!DOCTYPE html>"; hard_line ]
-          else
-            empty
-        in
-        let open_tag =
-          concat [ text ("<" ^ tag); doc_of_attributes attributes; text ">" ]
-        in
-        let close_tag = text ("</" ^ tag ^ ">") in
-        match children with
-        | [] ->
-            concat [ prefix; open_tag; close_tag ]
-        | _
-          when List.for_all is_text_like children
-               || List.exists has_text_content children ->
-            concat [ prefix; open_tag; doc_of_children children; close_tag ]
-        | _ ->
-            let children_doc = doc_of_block_children children in
-            concat
-              [
-                prefix;
-                group
-                  (concat
-                     [
-                       open_tag;
-                       nest 2 (concat [ break; children_doc ]);
-                       break;
-                       close_tag;
-                     ]
-                  );
-              ]
-      )
-  and doc_of_children elements = concat (map_docs doc_of elements)
-  and doc_of_block_children elements =
-    let elements =
-      List.filter (function Null -> false | _ -> true) elements
-    in
-    match elements with
+    match map_docs text (String.split_on_char '\n' s) with
     | [] ->
         empty
     | first :: rest ->
-        let _, docs =
-          List.fold_left
-            (fun (previous, docs) el ->
-              let docs =
-                if is_inline_content previous && is_inline_content el then
-                  doc_of el :: docs
-                else
-                  doc_of el :: break :: docs
-              in
-              (el, docs)
-            )
-            (first, [ doc_of first ])
-            rest
-        in
-        concat (List.rev docs)
+        concat (first :: List.concat_map (fun doc -> [ hard_line; doc ]) rest)
   in
-  format ~width (doc_of element)
+  let open_tag tag attributes =
+    let buf = Buffer.create 64 in
+    Buffer.add_char buf '<';
+    Buffer.add_string buf tag;
+    write_attributes buf attributes;
+    Buffer.add_char buf '>';
+    text (Buffer.contents buf)
+  in
+  let trees_of_markup html =
+    match parse html with
+    | Some (_ :: _ as trees) ->
+        trees
+    | Some [] ->
+        [ Text_run empty ]
+    | None when mentions_verbatim_tag html || ends_inside_tag html ->
+        [ Split_verbatim (raw html) ]
+    | None ->
+        [ Text_run (raw html) ]
+  in
+  let rec trees_of = function
+    | Null ->
+        []
+    | String s ->
+        [ Text_run (text_with_newlines (escape_to_string s)) ]
+    | Int i ->
+        [ Text_run (text (Int.to_string i)) ]
+    | Float f ->
+        [ Text_run (text (Float.to_string f)) ]
+    | Unsafe html ->
+        trees_of_markup html
+    | Writer _ as writer ->
+        trees_of_markup (render writer)
+    | List elements ->
+        List.concat_map trees_of elements
+    | Array elements ->
+        List.concat_map trees_of (Array.to_list elements)
+    | Node { tag; _ } as element
+      when is_verbatim_tag tag || is_inline_tag tag || is_self_closing_tag tag
+      ->
+        [ Atom { inline = is_inline_tag tag; doc = raw (render element) } ]
+    | Node { tag; attributes; children } ->
+        let open_tag = open_tag tag attributes in
+        let children = List.concat_map trees_of children in
+        let block = Block { tag; open_tag; children } in
+        if tag = "html" then
+          [ Doctype; block ]
+        else
+          [ block ]
+  in
+  let is_text = function Text_run _ | Split_verbatim _ -> true | _ -> false in
+  let is_split_verbatim = function Split_verbatim _ -> true | _ -> false in
+  let is_inline = function
+    | Text_run _ | Split_verbatim _ ->
+        true
+    | Atom { inline; _ } ->
+        inline
+    | Block { tag; _ } ->
+        is_inline_level tag
+    | Doctype ->
+        false
+  in
+  let rec unbroken_doc_of = function
+    | Text_run doc | Split_verbatim doc | Atom { doc; _ } ->
+        doc
+    | Doctype ->
+        text doctype
+    | Block { tag; open_tag; children } ->
+        concat
+          [
+            open_tag;
+            concat (map_docs unbroken_doc_of children);
+            text ("</" ^ tag ^ ">");
+          ]
+  in
+  let rec doc_of = function
+    | Text_run doc | Split_verbatim doc | Atom { doc; _ } ->
+        doc
+    | Doctype ->
+        concat [ text doctype; hard_line ]
+    | Block { tag; open_tag; children } -> (
+        let close_tag = text ("</" ^ tag ^ ">") in
+        match children with
+        | first :: rest when not (List.exists is_text children) ->
+            group
+              (concat
+                 [
+                   open_tag;
+                   nest 2 (concat [ break; doc_of_block_children first rest ]);
+                   break;
+                   close_tag;
+                 ]
+              )
+        | _ ->
+            concat [ open_tag; doc_of_children children; close_tag ]
+      )
+  and doc_of_children children =
+    if List.exists is_split_verbatim children then
+      concat (map_docs unbroken_doc_of children)
+    else
+      concat (map_docs doc_of children)
+  and doc_of_block_children first rest =
+    let _, docs =
+      List.fold_left
+        (fun (previous, docs) tree ->
+          let docs =
+            if is_inline previous && is_inline tree then
+              doc_of tree :: docs
+            else
+              doc_of tree :: break :: docs
+          in
+          (tree, docs)
+        )
+        (first, [ doc_of first ])
+        rest
+    in
+    concat (List.rev docs)
+  in
+  format ~width (doc_of_children (trees_of element))
